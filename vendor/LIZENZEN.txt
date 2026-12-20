@@ -1,0 +1,6 @@
+Verwendete fremde Bausteine
+===========================
+
+htm 3.1.1 – https://github.com/developit/htm – Apache License 2.0, Copyright 2018 Google Inc.
+Preact 10 (in htm/preact/standalone enthalten) – https://preactjs.com – MIT License, Copyright (c) 2015-present Jason Miller
+qrcode-generator 1.4.4 – https://github.com/kazuhikoarase/qrcode-generator – MIT License, Copyright (c) 2009 Kazuhiko Arase

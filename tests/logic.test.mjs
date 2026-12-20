@@ -1,0 +1,260 @@
+// Tests der Rechenlogik mit erfundenen Zahlen (keine echten Kontodaten).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
+  katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen
+} from '../js/logic.js';
+
+const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
+
+test('Budgetmonat: Stichtag 23, Übergangsgeld zählt ab dem 18. schon zum neuen Monat', () => {
+  assert.equal(budgetmonat('2026-12-20', ''), '2026-11-23');
+  assert.equal(budgetmonat('2026-12-22', ''), '2026-11-23');
+  assert.equal(budgetmonat('2026-12-23', ''), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-31', ''), '2026-12-23');
+  assert.equal(budgetmonat('2027-01-05', ''), '2026-12-23');
+  assert.equal(budgetmonat('2026-01-05', ''), '2025-12-23');
+  assert.equal(budgetmonat('2026-12-18', 'Übergangsgeld'), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-17', 'Übergangsgeld'), '2026-11-23');
+  assert.equal(budgetmonat('2026-12-18', 'Lebensmittel'), '2026-11-23');
+});
+
+test('Budgetmonat heißt nach dem Monat, in dem er endet', () => {
+  assert.equal(bmEnde('2026-11-23'), '2026-12-22');
+  assert.equal(bmName('2026-11-23'), 'Dezember 2026');
+  assert.equal(bmName('2026-12-23'), 'Januar 2027');
+  assert.equal(bmKurz('2026-12-23'), 'Jan. 27');
+  assert.equal(bmZeitraum('2026-11-23'), '23.11. bis 22.12.');
+  assert.equal(bmEnde('2027-01-23'), '2027-02-22');
+});
+
+test('Datumsrechnung über Monats- und Jahresgrenzen', () => {
+  assert.equal(plusTage('2026-12-31', 1), '2027-01-01');
+  assert.equal(plusTage('2028-03-01', -1), '2028-02-29');
+  assert.equal(tageZwischen('2026-12-20', '2026-12-22'), 2);
+  assert.equal(tageZwischen('2026-03-28', '2026-03-30'), 2); // Zeitumstellung
+  assert.equal(tagLabel('2026-12-20', '2026-12-20'), 'Heute');
+  assert.equal(tagLabel('2026-12-19', '2026-12-20'), 'Gestern');
+  assert.equal(tagLabel('2026-12-17', '2026-12-20'), 'Do., 17.12.');
+  assert.equal(wannText('2026-12-23', '2026-12-20'), 'in 3 Tagen');
+  assert.equal(wannText('2026-12-21', '2026-12-20'), 'morgen');
+});
+
+test('Betrag beim Eintragen: deutsche und englische Schreibweise', () => {
+  const faelle = { '12,50': 12.5, '12.5': 12.5, '7': 7, '1.234,56': 1234.56, '1.234': 1234, '0,99': 0.99, '12,': 12, ' 3 € ': 3, '12,345': null,
+    '0': null, '-5': null, 'abc': null, '': null, '100001': null, '1,2,3': null };
+  for (const [ein, aus] of Object.entries(faelle)) assert.equal(betragAusEingabe(ein), aus, ein);
+});
+
+test('Kontostand-Eingabe erlaubt 0 und Minus', () => {
+  const faelle = { '188,21': 188.21, '-12,50': -12.5, '−3': -3, '0': 0, '1.234.567,89': 1234567.89, '-0,5': -0.5, '12,': 12, 'x': null, '': null };
+  for (const [ein, aus] of Object.entries(faelle)) assert.equal(zahlAusEingabe(ein), aus, ein);
+});
+
+test('Formate', () => {
+  assert.equal(nb(eur(1234.5)), '1.234,50 €');
+  assert.equal(nb(eur(-0.001)), '0,00 €');
+  assert.equal(nb(eur0(-0.4)), '0 €');
+  assert.equal(vorzeichen(-1234), '−1.234');
+  assert.equal(vorzeichen(5), '+5');
+});
+
+test('Status einer Kategorie', () => {
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 100, ist: 50 }), 'im Rahmen');
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 100, ist: 90 }), 'knapp');
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 100, ist: 100 }), 'erreicht');
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 100, ist: 100.01 }), 'drüber');
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 0, ist: 3 }), 'ungeplant');
+  assert.equal(katStatus({ typ: 'Wunsch', plan_budget: 0, ist: 0 }), '');
+  assert.equal(katStatus({ typ: 'Muss', plan_budget: 80, ist: 20, topf: 'Ja' }), 'Topf');
+  assert.equal(katStatus({ typ: 'Sparen', plan_budget: 100, ist: 100 }), 'überwiesen');
+  assert.equal(katStatus({ typ: 'Sparen', plan_budget: 100, ist: 0 }), 'noch offen');
+  assert.equal(katStatus({ typ: 'Prüfen', plan_budget: 0, ist: 12 }), 'zuordnen');
+});
+
+test('Ränge', () => {
+  assert.equal(rang(0).name, 'Lehrling');
+  assert.equal(rang(249).fehlt, 1);
+  assert.equal(rang(250).name, 'Geselle');
+  assert.equal(rang(1500).name, 'Meister');
+  const w = rang(99999);
+  assert.equal(w.name, 'Werkstattleiter');
+  assert.equal(w.naechster, null);
+  assert.equal(w.fortschritt, 1);
+  assert.ok(Math.abs(rang(475).fortschritt - 0.5) < 1e-9);
+});
+
+test('Serie: heute noch nicht gepflegt bricht die Serie nicht', () => {
+  const tage = new Set(['2026-12-17', '2026-12-18', '2026-12-19']);
+  assert.deepEqual(serie(tage, '2026-12-20'), { tage: 3, heuteDabei: false, rekord: 3 });
+  tage.add('2026-12-20');
+  assert.deepEqual(serie(tage, '2026-12-20'), { tage: 4, heuteDabei: true, rekord: 4 });
+  assert.equal(serie(new Set(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-18']), '2026-12-20').tage, 0);
+  assert.equal(serie(new Set(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-18']), '2026-12-20').rekord, 3);
+});
+
+test('Kalender: Wochen von Montag bis Sonntag, heute in der letzten Woche', () => {
+  const k = kalender(new Set(['2026-12-20']), '2026-12-20', 6);
+  assert.equal(k.length, 6);
+  assert.equal(k[0][0].iso, '2026-11-09'); // Montag
+  assert.ok(k[5].some((t) => t.heute && t.aktiv));
+  assert.equal(k[5][6].iso, '2026-12-20'); // Sonntag
+});
+
+// ------------------------------------------------------------------ Gesamtmodell mit erfundenen Daten
+
+function daten() {
+  return {
+    heute: '2026-12-20',
+    einstellungen: { stichtag: 23, planStart: '2026-11-23', sockel: 250, urlaubsziel: 1500 },
+    kz: {
+      monat_start: { t: '2026-11-23' }, monat_ende: { t: '2026-12-22' }, plan_aktiv: { t: 'ja' },
+      kontostand: { w: 500 }, einnahmen: { w: 2000 }, einnahmen_plan: { w: 2000 }, frei: { w: 120 },
+      urlaubskasse: { w: 300 }, urlaub_ziel: { w: 1500 }, urlaub_ist: { w: 0 }, offene_handy: { w: 0 }
+    },
+    kategorien: [
+      { kategorie: 'Haushalt', typ: 'Muss', plan_budget: 600, ist: 600 },
+      { kategorie: 'Lebensmittel', typ: 'Wichtig', plan_budget: 200, ist: 150 },
+      { kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 50, ist: 0 },
+      { kategorie: 'Gaming', typ: 'Wunsch', plan_budget: 0, ist: 0 },
+      { kategorie: 'Rücklage', typ: 'Muss', plan_budget: 80, ist: 0, topf: 'Ja' },
+      { kategorie: 'Urlaubskasse', typ: 'Sparen', plan_budget: 100, ist: 100 }
+    ],
+    eingabe: [
+      { kategorie: 'Lebensmittel', typ: 'Wichtig', reihenfolge: 1 },
+      { kategorie: 'Shopping', typ: 'Wunsch', reihenfolge: 2 },
+      { kategorie: 'Gaming', typ: 'Wunsch', reihenfolge: 3 },
+      { kategorie: 'Rücklage', typ: 'Muss', reihenfolge: 4 },
+      { kategorie: 'Sonstige Einnahme', typ: 'Einnahme', reihenfolge: 5 }
+    ],
+    typen: { Haushalt: 'Muss', Lebensmittel: 'Wichtig', Shopping: 'Wunsch', Gaming: 'Wunsch', 'Rücklage': 'Muss', Urlaubskasse: 'Sparen',
+      'Übergangsgeld': 'Einnahme', 'Sonstige Einnahme': 'Einnahme', Umbuchung: 'Ignorieren' },
+    toepfe: [{ topf: 'Rücklage', stand: 90 }],
+    buchungen: [
+      { datum: '2026-12-01', betrag: -600, kategorie: 'Haushalt', quelle: 'Bank', id: 'b1' },
+      { datum: '2026-12-10', betrag: -150, kategorie: 'Lebensmittel', quelle: 'Bank', id: 'b2' }
+    ],
+    aktivitaet: [{ d: '2026-12-19', a: 'eintrag', p: 10 }, { d: '2026-12-20', a: 'checkin', p: 5 }, { d: '2026-11-30', a: 'start', p: 50 }],
+    zaehler: { gespart: 300 },
+    urlaubsplan: [{ monat: '2026-11-23', fest: 100 }, { monat: '2026-12-23', fest: 100 }, { monat: '2027-01-23', fest: 100 }],
+    verlauf: [], raten: [{ name: 'Finanzamt', ende: '2027-04-04' }], abschluss: []
+  };
+}
+
+test('Modell: Grundwerte ohne eigene Einträge', () => {
+  const m = modell(daten(), { heute: '2026-12-20' });
+  assert.equal(m.tageRest, 3);
+  assert.equal(m.kontostand, 500);
+  assert.equal(m.alltag.budget, 250); // Lebensmittel + Shopping + Gaming(0), ohne Topf
+  assert.equal(m.alltag.rest, 100);
+  assert.ok(Math.abs(m.alltag.proTag - 100 / 3) < 1e-9);
+  assert.equal(m.letzteBank, '2026-12-10');
+  assert.deepEqual(m.gruppen.map((g) => g.typ), ['Muss', 'Wichtig', 'Wunsch', 'Sparen']);
+  assert.equal(m.spiel.xp, 65 + 300);
+  assert.equal(m.spiel.serie.tage, 2);
+  for (const [k, v] of Object.entries(m)) if (typeof v === 'number') assert.ok(Number.isFinite(v), k);
+});
+
+test('Modell: eigene Einträge werden sofort eingerechnet (Karte ja, Bar nein)', () => {
+  const ausstehend = [
+    { id: 'H-1', art: 'Karte', betrag: 30, kategorie: 'Lebensmittel', datum: '2026-12-20', zustand: 'sendet' },
+    { id: 'H-2', art: 'Bar', betrag: 20, kategorie: 'Lebensmittel', datum: '2026-12-20', zustand: 'wartet' },
+    { id: 'H-3', art: 'Einnahme', betrag: 50, kategorie: 'Sonstige Einnahme', datum: '2026-12-20', zustand: 'wartet' },
+    { id: 'H-4', art: 'Karte', betrag: 10, kategorie: 'Shopping', datum: '2026-11-22', zustand: 'wartet' } // Vormonat
+  ];
+  const m = modell(daten(), { heute: '2026-12-20', ausstehend });
+  assert.equal(m.kontostand, 500 - 30 + 50 - 10);
+  assert.equal(m.kategorien.find((k) => k.kategorie === 'Lebensmittel').ist, 180);
+  assert.equal(m.kategorien.find((k) => k.kategorie === 'Shopping').ist, 0);
+  assert.equal(m.einnahmen, 2050);
+  assert.equal(m.offene, 3);
+  assert.equal(m.buchungen[0].id.startsWith('H-'), true);
+  assert.equal(m.buchungen.find((b) => b.id === 'H-2').zaehlt, 'Nein');
+  assert.equal(m.buchungen.find((b) => b.id === 'H-2').status, 'wartet');
+  assert.equal(m.spiel.eintraege, 1 + 4);
+});
+
+test('Modell: Prognose für das Urlaubsziel', () => {
+  const d = daten();
+  d.kz.urlaub_ziel.w = 500;
+  const m = modell(d, { heute: '2026-12-20' });
+  // 300 Stand + 100 (laufender Monat, noch nicht überwiesen) + 100 (Überweisung am 23.12.) = 500
+  assert.equal(m.urlaub.prognose, '2026-12-23');
+  d.kz.urlaub_ist.w = 100; // laufender Monat schon überwiesen (Stand enthält ihn dann bereits)
+  assert.equal(modell(d, { heute: '2026-12-20' }).urlaub.prognose, '2027-01-23');
+});
+
+test('Wirkung eines Kaufs', () => {
+  const m = modell(daten(), { heute: '2026-12-20' });
+  const a = wirkung(m, 'Lebensmittel', 20);
+  assert.equal(a.art, 'budget'); assert.equal(a.nach, 30); assert.equal(a.ton, 'good'); assert.equal(a.puffer, 120);
+  const b = wirkung(m, 'Lebensmittel', 70);
+  assert.equal(b.nach, -20); assert.equal(b.ton, 'bad'); assert.equal(b.puffer, 100);
+  const c = wirkung(m, 'Gaming', 15);
+  assert.equal(c.art, 'ungeplant'); assert.equal(c.puffer, 105); assert.equal(c.ton, 'warn');
+  const t = wirkung(m, 'Rücklage', 100);
+  assert.equal(t.art, 'topf'); assert.equal(t.nach, -10); assert.equal(t.ton, 'warn');
+  assert.equal(wirkung(m, 'Lebensmittel', 0), null);
+  assert.equal(wirkung(m, 'Gibtsnicht', 5), null);
+});
+
+test('Kategorien zum Zuordnen nach Vorzeichen', () => {
+  const m = modell(daten(), { heute: '2026-12-20' });
+  const aus = zielKategorien(m, -10);
+  assert.deepEqual(aus.map((g) => g.typ), ['Muss', 'Wichtig', 'Wunsch', 'Sparen', 'Ignorieren']);
+  assert.equal(aus.at(-1).name, 'Nicht mitzählen');
+  const ein = zielKategorien(m, 10);
+  assert.deepEqual(ein.map((g) => g.typ), ['Einnahme', 'Ignorieren']);
+  assert.ok(ein[0].namen.includes('Übergangsgeld'));
+});
+
+test('Eingabe-Kategorien: häufigste zuerst, Töpfe ohne Rest', () => {
+  const m = modell(daten(), { heute: '2026-12-20' });
+  const k = eingabeKategorien(m, 'Karte');
+  assert.equal(k[0].name, 'Lebensmittel');
+  assert.equal(k[0].rest, 50);
+  assert.equal(k.find((x) => x.name === 'Rücklage').rest, null);
+  assert.ok(!k.some((x) => x.typ === 'Einnahme'));
+  assert.deepEqual(eingabeKategorien(m, 'Einnahme').map((x) => x.name), ['Sonstige Einnahme']);
+});
+
+test('Monatsabschluss wird kurz vor Monatsende und danach angeboten', () => {
+  const d = daten();
+  d.abschluss = [{ monat: '2026-11-23', bis: '2026-12-22', erledigt: false }];
+  const ctx = { monatStart: '2026-11-23', monatEnde: '2026-12-22', kontostand: 400 };
+  assert.equal(abschlussFaellig(d, { ...ctx, heute: '2026-12-15' }), null);
+  assert.equal(abschlussFaellig(d, { ...ctx, heute: '2026-12-20' }).spaet, false);
+  const spaeter = abschlussFaellig(d, { heute: '2026-12-26', monatStart: '2026-12-23', monatEnde: '2027-01-22', kontostand: 400 });
+  assert.equal(spaeter.spaet, true);
+  assert.equal(spaeter.sockel, 250);
+  d.abschluss[0].erledigt = true;
+  assert.equal(abschlussFaellig(d, { ...ctx, heute: '2026-12-20' }), null);
+});
+
+test('Termine: nur zukünftige, sortiert', () => {
+  const kz = { geldeingang: { t: '2026-12-23', w: 1500 }, haushalt: { t: '2027-01-01', w: 600 }, rate_naechste: { t: 'Finanzamt|2027-04-04', w: 250 } };
+  const l = termineBauen({ kz, heute: '2026-12-20', monatEnde: '2026-12-22' });
+  assert.deepEqual(l.map((x) => x.datum), ['2026-12-22', '2026-12-23', '2027-01-01', '2027-04-04']);
+  assert.equal(termineBauen({ kz, heute: '2027-01-02', monatEnde: '2027-01-22' }).length, 2);
+});
+
+test('Spielstand: Abzeichen', () => {
+  const d = daten();
+  const sp = spielstand(d, '2026-12-20');
+  const a = Object.fromEntries(sp.abzeichen.map((x) => [x.id, x]));
+  assert.equal(a.start.erreicht, true);
+  assert.equal(a.eintrag1.erreicht, true);
+  assert.equal(a.sparen100.erreicht, true);
+  assert.equal(a.sparen500.erreicht, false);
+  assert.ok(Math.abs(a.sparen500.fortschritt - 0.6) < 1e-9);
+  assert.equal(a.rate.erreicht, false);
+  assert.equal(spielstand({ ...d, raten: [{ ende: '2026-12-04' }] }, '2026-12-20').abzeichen.find((x) => x.id === 'rate').erreicht, true);
+});
+
+test('IDs für eigene Einträge', () => {
+  const id = neueId(1766217600000, () => 0.5);
+  assert.match(id, /^H-1766217600000-[0-9a-z]{5,}$/);
+  assert.notEqual(neueId(), neueId());
+});

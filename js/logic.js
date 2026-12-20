@@ -1,0 +1,463 @@
+// Reine Rechenlogik der App: Formate, Datumsrechnung, abgeleitete Zahlen, Hinweise und Belohnungen.
+// Keine Bildschirm- oder Netzwerkzugriffe, damit alles mit Tests prüfbar bleibt.
+
+const pad = (n) => String(n).padStart(2, '0');
+
+// ---------------------------------------------------------------- Datum
+
+export function heuteIso(jetzt = new Date()) {
+  return `${jetzt.getFullYear()}-${pad(jetzt.getMonth() + 1)}-${pad(jetzt.getDate())}`;
+}
+const utc = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const ausUtc = (t) => { const d = new Date(t); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+export const plusTage = (iso, n) => ausUtc(utc(iso) + n * 86400000);
+export const tageZwischen = (a, b) => Math.round((utc(b) - utc(a)) / 86400000);
+export const plusMonate = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return ausUtc(Date.UTC(y, m - 1 + n, d)); };
+export const wochentag = (iso) => new Date(utc(iso)).getUTCDay(); // 0 = Sonntag
+
+/** Erster Tag des Budgetmonats (gleiche Regel wie Tabelle und Server). */
+export function budgetmonat(iso, kategorie, S = 23) {
+  let [y, m, d] = iso.split('-').map(Number);
+  if (!(d >= S || (kategorie === 'Übergangsgeld' && d >= S - 5))) { m -= 1; if (m < 1) { m = 12; y -= 1; } }
+  return `${y}-${pad(m)}-${pad(S)}`;
+}
+
+// ---------------------------------------------------------------- Formate
+
+const nf2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const nf0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const nfz = new Intl.NumberFormat('de-DE');
+const nfp = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 0 });
+const z0 = (v) => (Object.is(v, -0) ? 0 : v);
+
+export const eur = (v) => nf2.format(z0(Math.round((Number(v) || 0) * 100) / 100));
+export const eur0 = (v) => nf0.format(z0(Math.round(Number(v) || 0)));
+export const zahl = (v) => nfz.format(Number(v) || 0);
+export const prozent = (v) => nfp.format(Number(v) || 0);
+export const vorzeichen = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + nfz.format(Math.abs(Math.round(v)));
+
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const MONATE_KURZ = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
+const TAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const TAGE_KURZ = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+
+const teile = (iso) => iso.split('-').map(Number);
+export const datum = (iso) => { if (!iso) return '—'; const [y, m, d] = teile(iso); return `${pad(d)}.${pad(m)}.${y}`; };
+export const datumKurz = (iso) => { if (!iso) return '—'; const [, m, d] = teile(iso); return `${pad(d)}.${pad(m)}.`; };
+export const datumLang = (iso) => { const [, m, d] = teile(iso); return `${TAGE[wochentag(iso)]}, ${d}. ${MONATE[m - 1]}`; };
+export const monatKurz = (iso) => { const [y, m] = teile(iso); return `${MONATE_KURZ[m - 1]} ${String(y).slice(2)}`; };
+export const monatLang = (iso) => { const [y, m] = teile(iso); return `${MONATE[m - 1]} ${y}`; };
+export const monatName = (iso) => MONATE[teile(iso)[1] - 1];
+
+export function tagLabel(iso, heute) {
+  const t = tageZwischen(iso, heute);
+  if (t === 0) return 'Heute';
+  if (t === 1) return 'Gestern';
+  return `${TAGE_KURZ[wochentag(iso)]}, ${datumKurz(iso)}`;
+}
+export function wannText(iso, heute) {
+  const t = tageZwischen(heute, iso);
+  if (t === 0) return 'heute';
+  if (t === 1) return 'morgen';
+  if (t === -1) return 'gestern';
+  if (t > 1 && t <= 14) return `in ${t} Tagen`;
+  if (t < -1) return `vor ${-t} Tagen`;
+  return `am ${datum(iso)}`;
+}
+export function gruss(jetzt = new Date()) {
+  const h = jetzt.getHours();
+  if (h < 5) return 'Gute Nacht';
+  if (h < 11) return 'Guten Morgen';
+  if (h < 17) return 'Hallo';
+  if (h < 22) return 'Guten Abend';
+  return 'Gute Nacht';
+}
+
+/** "12,50", "12.5", "1.234,56", "7" → Zahl. Gibt null bei ungültiger Eingabe. */
+export function betragAusEingabe(text) {
+  let s = String(text || '').replace(/[\s€]/g, '').replace(/[.,]$/, ''); // "12," beim Tippen zählt als 12
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 0 && n <= 100000 ? Math.round(n * 100) / 100 : null;
+}
+
+// ---------------------------------------------------------------- Kategorien und Budget
+
+export const PRIO = ['Muss', 'Wichtig', 'Wunsch', 'Sparen', 'Prüfen'];
+export const PRIO_NAME = { Muss: 'Muss', Wichtig: 'Wichtig', Wunsch: 'Wunsch', Sparen: 'Sparen', 'Prüfen': 'Noch zuordnen', Einnahme: 'Einnahmen' };
+export const PRIO_TEXT = {
+  Muss: 'Fixkosten und Notwendiges', Wichtig: 'Sinnvoll, aber steuerbar', Wunsch: 'Verzichtbar', Sparen: 'Urlaubskasse', 'Prüfen': 'Bitte zuordnen'
+};
+
+export function katStatus(k) {
+  const budget = Number(k.plan_budget) || 0;
+  const ist = Number(k.ist) || 0;
+  if (k.typ === 'Prüfen') return ist !== 0 ? 'zuordnen' : '';
+  if (k.typ === 'Sparen') return budget > 0 ? (ist >= budget - 0.005 ? 'überwiesen' : 'noch offen') : '';
+  if (k.topf === 'Ja') return 'Topf';
+  if (budget === 0 && Math.abs(ist) < 0.005) return '';
+  if (budget === 0) return 'ungeplant';
+  if (ist > budget + 0.005) return 'drüber';
+  if (ist >= budget - 0.005) return 'erreicht';
+  if (ist > 0.85 * budget) return 'knapp';
+  return 'im Rahmen';
+}
+export const STATUS_TON = { 'drüber': 'bad', ungeplant: 'bad', knapp: 'warn', zuordnen: 'warn', 'noch offen': 'warn', 'im Rahmen': 'good', 'überwiesen': 'good', erreicht: 'neutral', Topf: 'neutral', '': 'neutral' };
+
+// ---------------------------------------------------------------- Belohnungen
+
+export const RAENGE = [
+  { ab: 0, name: 'Lehrling' },
+  { ab: 250, name: 'Geselle' },
+  { ab: 700, name: 'Vorarbeiter' },
+  { ab: 1500, name: 'Meister' },
+  { ab: 3000, name: 'Obermeister' },
+  { ab: 5000, name: 'Werkstattleiter' }
+];
+export const PUNKTE_INFO = [
+  ['Ausgabe eintragen', 10],
+  ['Tag abhaken („Heute nichts mehr“)', 5],
+  ['Kontoauszug importieren', 50],
+  ['Buchung einer Kategorie zuordnen', 5],
+  ['Monatsabschluss', 100],
+  ['Jeder Euro in der Urlaubskasse', 1]
+];
+const PFLEGE = new Set(['start', 'eintrag', 'checkin', 'import', 'zuordnen', 'abschluss']);
+
+export function rang(xp) {
+  let i = 0;
+  while (i + 1 < RAENGE.length && xp >= RAENGE[i + 1].ab) i++;
+  const r = RAENGE[i], n = RAENGE[i + 1] || null;
+  return { stufe: i + 1, name: r.name, ab: r.ab, naechster: n, fehlt: n ? n.ab - xp : 0, fortschritt: n ? (xp - r.ab) / (n.ab - r.ab) : 1 };
+}
+
+export function serie(tageSet, heute) {
+  const heuteDabei = tageSet.has(heute);
+  let t = heuteDabei ? heute : plusTage(heute, -1);
+  let n = 0;
+  while (tageSet.has(t)) { n++; t = plusTage(t, -1); }
+  const sortiert = [...tageSet].sort();
+  let rekord = 0, lauf = 0, vorher = null;
+  for (const d of sortiert) {
+    lauf = vorher && tageZwischen(vorher, d) === 1 ? lauf + 1 : 1;
+    rekord = Math.max(rekord, lauf);
+    vorher = d;
+  }
+  return { tage: n, heuteDabei, rekord: Math.max(rekord, n) };
+}
+
+/** Kalender der letzten Wochen (Montag bis Sonntag), für die Pflege-Ansicht. */
+export function kalender(tageSet, heute, wochen = 8) {
+  const wt = (wochentag(heute) + 6) % 7; // Montag = 0
+  const start = plusTage(heute, -wt - (wochen - 1) * 7);
+  const out = [];
+  for (let w = 0; w < wochen; w++) {
+    const woche = [];
+    for (let i = 0; i < 7; i++) {
+      const iso = plusTage(start, w * 7 + i);
+      woche.push({ iso, aktiv: tageSet.has(iso), zukunft: iso > heute, heute: iso === heute });
+    }
+    out.push(woche);
+  }
+  return out;
+}
+
+export const ABZEICHEN = [
+  { id: 'start', name: 'Startklar', text: 'App mit deiner Tabelle verbunden.', icon: 'link' },
+  { id: 'eintrag1', name: 'Erster Eintrag', text: 'Die erste Ausgabe eingetragen.', icon: 'pen' },
+  { id: 'serie3', name: 'Drangeblieben', text: '3 Tage am Stück gepflegt.', icon: 'flame' },
+  { id: 'serie7', name: 'Eine Woche', text: '7 Tage am Stück gepflegt.', icon: 'flame' },
+  { id: 'serie30', name: 'Gewohnheit', text: '30 Tage am Stück gepflegt.', icon: 'flame' },
+  { id: 'import1', name: 'Kontoauszug', text: 'Den ersten Kontoauszug importiert.', icon: 'upload' },
+  { id: 'ordnung', name: 'Ordnung', text: 'Alle Buchungen haben eine Kategorie.', icon: 'check' },
+  { id: 'kassensturz', name: 'Kassensturz', text: 'Kontostand stimmt mit der Bank überein (letzte 5 Wochen).', icon: 'scale' },
+  { id: 'abschluss1', name: 'Abgeschlossen', text: 'Den ersten Monatsabschluss gemacht.', icon: 'calendar' },
+  { id: 'implan', name: 'Im Plan', text: 'Einen Budgetmonat ohne Minus beendet.', icon: 'target' },
+  { id: 'eintrag100', name: 'Buchhalter', text: '100 Ausgaben eingetragen.', icon: 'list' },
+  { id: 'sparen100', name: 'Erste 100 €', text: '100 € in der Urlaubskasse.', icon: 'coin' },
+  { id: 'sparen500', name: '500 € gespart', text: '500 € in der Urlaubskasse.', icon: 'coin' },
+  { id: 'urlaub', name: 'Urlaubsreif', text: 'Urlaubsziel erreicht.', icon: 'sun' },
+  { id: 'rate', name: 'Rate erledigt', text: 'Eine Rate komplett abbezahlt.', icon: 'unlock' },
+  { id: 'meister', name: 'Meister', text: 'Den Rang Meister erreicht.', icon: 'gear' }
+];
+
+export function spielstand(d, heute, ausstehend = []) {
+  const akt = Array.isArray(d.aktivitaet) ? d.aktivitaet : [];
+  const tage = new Set(akt.filter((a) => PFLEGE.has(a.a)).map((a) => a.d));
+  for (const e of ausstehend) tage.add(heute);
+  const anzahl = (art) => akt.filter((a) => a.a === art).length;
+  const gespart = Math.floor((d.zaehler && d.zaehler.gespart) || 0);
+  const aktPunkte = akt.reduce((s, a) => s + (Number(a.p) || 0), 0) + ausstehend.length * 10;
+  const xp = aktPunkte + gespart;
+  const r = rang(xp);
+  const s = serie(tage, heute);
+  const heutePunkte = akt.filter((a) => a.d === heute).reduce((x, a) => x + (Number(a.p) || 0), 0) + ausstehend.length * 10;
+  const kz = d.kz || {};
+  const w = (k) => (kz[k] && typeof kz[k].w === 'number' ? kz[k].w : 0);
+  const t = (k) => (kz[k] && kz[k].t) || '';
+  const urlaub = w('urlaubskasse');
+  const ziel = w('urlaub_ziel');
+  const eintraege = anzahl('eintrag') + ausstehend.length;
+  const abgleich = (d.einstellungen && d.einstellungen.abgleichDatum) || t('abgleich_datum');
+  const planStart = (d.einstellungen && d.einstellungen.planStart) || t('plan_start');
+  const status = {
+    start: [anzahl('start') > 0 ? 1 : 0, 1],
+    eintrag1: [Math.min(eintraege, 1), 1],
+    serie3: [Math.min(s.rekord, 3), 3],
+    serie7: [Math.min(s.rekord, 7), 7],
+    serie30: [Math.min(s.rekord, 30), 30],
+    import1: [Math.min(anzahl('import'), 1), 1],
+    ordnung: [anzahl('import') > 0 && w('unbekannt') === 0 ? 1 : 0, 1],
+    kassensturz: [t('kontostand_bank').startsWith('stimmt') && abgleich && tageZwischen(abgleich, heute) <= 35 && anzahl('import') > 0 ? 1 : 0, 1],
+    abschluss1: [Math.min(anzahl('abschluss'), 1), 1],
+    implan: [(d.verlauf || []).some((v) => v.status === 'fertig' && planStart && v.monat >= planStart && v.ergebnis >= 0) ? 1 : 0, 1],
+    eintrag100: [Math.min(eintraege, 100), 100],
+    sparen100: [Math.min(urlaub, 100), 100],
+    sparen500: [Math.min(urlaub, 500), 500],
+    urlaub: [ziel > 0 ? Math.min(urlaub, ziel) : 0, ziel > 0 ? ziel : 1],
+    rate: [(d.raten || []).some((x) => x.ende && x.ende < heute) ? 1 : 0, 1],
+    meister: [Math.min(xp, 1500), 1500]
+  };
+  const abzeichen = ABZEICHEN.map((a) => {
+    const [ist, soll] = status[a.id];
+    return { ...a, erreicht: ist >= soll && soll > 0, fortschritt: soll > 0 ? Math.max(0, Math.min(1, ist / soll)) : 0, ist, soll };
+  });
+  return { xp, rang: r, serie: s, kalender: kalender(tage, heute, 6), abzeichen, heutePunkte, eintraege };
+}
+
+// ---------------------------------------------------------------- Gesamtmodell für die Oberfläche
+
+const zahlOder0 = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/**
+ * Baut aus der Server-Antwort alles, was die Oberfläche braucht.
+ * ausstehend: eigene Einträge, die noch nicht bestätigt sind (werden schon mitgerechnet).
+ */
+export function modell(d, { heute, ausstehend = [] } = {}) {
+  heute = heute || d.heute || heuteIso();
+  const kz = d.kz || {};
+  const w = (k) => zahlOder0(kz[k] && kz[k].w);
+  const t = (k) => (kz[k] && kz[k].t) || '';
+  const einst = d.einstellungen || {};
+  const S = einst.stichtag || 23;
+  const monatStart = t('monat_start') || budgetmonat(heute, '', S);
+  const monatEnde = t('monat_ende') || plusTage(plusMonate(monatStart, 1), -1);
+  const planAktiv = t('plan_aktiv') === 'ja';
+  const tageRest = Math.max(0, tageZwischen(heute, monatEnde) + 1);
+  const tageGesamt = tageZwischen(monatStart, monatEnde) + 1;
+
+  // eigene, noch nicht bestätigte Einträge schon einrechnen
+  const katListe = (d.kategorien || []).map((k) => ({ ...k, ist: zahlOder0(k.ist), plan_budget: zahlOder0(k.plan_budget) }));
+  let kontostand = w('kontostand');
+  let einnahmen = w('einnahmen');
+  let offene = w('offene_handy');
+  for (const e of ausstehend) {
+    if (e.art === 'Bar') continue;
+    const vz = e.art === 'Einnahme' ? 1 : -1;
+    kontostand += vz * e.betrag;
+    offene += 1;
+    if (budgetmonat(e.datum, e.kategorie, S) !== monatStart) continue;
+    if (e.art === 'Einnahme') { einnahmen += e.betrag; continue; }
+    const k = katListe.find((x) => x.kategorie === e.kategorie);
+    if (k) k.ist = Math.round((k.ist + e.betrag) * 100) / 100;
+  }
+
+  const kategorien = katListe.map((k) => {
+    const status = katStatus(k);
+    return { ...k, status, ton: STATUS_TON[status] || 'neutral', rest: Math.round((k.plan_budget - k.ist) * 100) / 100,
+      anteil: k.plan_budget > 0 ? Math.max(0, Math.min(1, k.ist / k.plan_budget)) : (k.ist > 0 ? 1 : 0) };
+  });
+  const gruppen = PRIO.map((typ) => ({ typ, name: PRIO_NAME[typ], text: PRIO_TEXT[typ], liste: kategorien.filter((k) => k.typ === typ && (k.plan_budget > 0 || Math.abs(k.ist) > 0.005)) }))
+    .filter((g) => g.liste.length);
+
+  // Alltagsbudget: alles, was man unterwegs einträgt (Kategorien im Eingabeformular), ohne Töpfe
+  const eingabeNamen = new Set((d.eingabe || []).filter((e) => e.typ !== 'Einnahme').map((e) => e.kategorie));
+  const alltagKats = kategorien.filter((k) => eingabeNamen.has(k.kategorie) && k.topf !== 'Ja' && k.typ !== 'Einnahme');
+  const alltagBudget = alltagKats.reduce((s, k) => s + k.plan_budget, 0);
+  const alltagIst = alltagKats.reduce((s, k) => s + k.ist, 0);
+  const alltagRest = Math.round((alltagBudget - alltagIst) * 100) / 100;
+  const frei = w('frei') - ausstehend.filter((e) => e.art === 'Karte' && budgetmonat(e.datum, e.kategorie, S) === monatStart)
+    .reduce((s, e) => { const k = katListe.find((x) => x.kategorie === e.kategorie); return s + (k && k.topf !== 'Ja' && k.ist > k.plan_budget ? Math.min(e.betrag, k.ist - k.plan_budget) : 0); }, 0);
+  const proTag = planAktiv ? (tageRest > 0 ? alltagRest / tageRest : 0) : (tageRest > 0 ? frei / tageRest : 0);
+  const alltag = {
+    budget: alltagBudget, ist: alltagIst, rest: alltagRest, proTag,
+    verbraucht: alltagBudget > 0 ? Math.min(1.5, alltagIst / alltagBudget) : 0,
+    monatVorbei: tageGesamt > 0 ? Math.min(1, (tageGesamt - tageRest + 1) / tageGesamt) : 0,
+    kategorien: alltagKats
+  };
+
+  const prioSumme = (typ) => kategorien.filter((k) => k.typ === typ).reduce((s, k) => s + k.ist, 0);
+  const einkommen = Math.max(einnahmen, w('einnahmen_plan'));
+  const prioritaeten = ['Muss', 'Wichtig', 'Wunsch', 'Sparen'].map((typ) => ({ typ, betrag: prioSumme(typ) }));
+  const verplant = prioritaeten.reduce((s, p) => s + p.betrag, 0) + prioSumme('Prüfen');
+  prioritaeten.push({ typ: 'Übrig', betrag: Math.round((einkommen - verplant) * 100) / 100 });
+  for (const p of prioritaeten) p.anteil = einkommen > 0 ? p.betrag / einkommen : 0;
+  const ausgaben = prioSumme('Muss') + prioSumme('Wichtig') + prioSumme('Wunsch') + prioSumme('Prüfen');
+
+  // Buchungen: eigene ausstehende zuerst
+  const ausstehendBuchungen = ausstehend.map((e) => ({
+    datum: e.datum, betrag: (e.art === 'Einnahme' ? 1 : -1) * e.betrag, wer: `Handy-Eintrag (${e.art})`, zweck: e.notiz || '',
+    kategorie: e.kategorie, quelle: 'Handy', status: e.zustand === 'wartet' ? 'wartet' : 'sendet', id: e.id, bm: budgetmonat(e.datum, e.kategorie, S), zaehlt: e.art === 'Bar' ? 'Nein' : 'Ja'
+  }));
+  const bekannt = new Set(ausstehend.map((e) => e.id));
+  const buchungen = [...ausstehendBuchungen, ...(d.buchungen || []).filter((b) => !bekannt.has(b.id))]
+    .sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
+
+  const spiel = spielstand(d, heute, ausstehend);
+  const hinweise = hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, planAktiv });
+  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde });
+  const abschluss = abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand });
+
+  // Urlaubskasse und Prognose
+  const urlaubStand = w('urlaubskasse');
+  const urlaubZiel = w('urlaub_ziel') || einst.urlaubsziel || 0;
+  let prognose = null;
+  if (urlaubZiel > 0 && urlaubStand < urlaubZiel) {
+    let summe = urlaubStand;
+    for (const r of (d.urlaubsplan || [])) {
+      if (r.monat < monatStart) continue;
+      summe += r.monat === monatStart ? Math.max(0, zahlOder0(r.fest) - w('urlaub_ist')) : zahlOder0(r.fest);
+      if (summe >= urlaubZiel) { prognose = r.monat; break; }
+    }
+  }
+
+  return {
+    heute, monatStart, monatEnde, tageRest, tageGesamt, planAktiv, S,
+    kontostand: Math.round(kontostand * 100) / 100, frei: Math.round(frei * 100) / 100, einnahmen, einkommen, ausgaben,
+    abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
+    kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
+    urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
+    abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
+    eingabe: d.eingabe || [], typen: d.typen || {}, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
+  };
+}
+
+/** Letzter Tag eines Budgetmonats (bm = erster Tag, z. B. 2026-11-23 → 2026-12-22). */
+export const bmEnde = (bm) => plusTage(plusMonate(bm, 1), -1);
+/** Name eines Budgetmonats nach dem Monat, in dem er überwiegend liegt (23.11.–22.12. → Dezember 2026). */
+export const bmName = (bm) => monatLang(bmEnde(bm));
+export const bmKurz = (bm) => monatKurz(bmEnde(bm));
+export const bmZeitraum = (bm) => `${datumKurz(bm)} bis ${datumKurz(bmEnde(bm))}`;
+
+const ZIEL_REIHENFOLGE = ['Muss', 'Wichtig', 'Wunsch', 'Sparen', 'Einnahme', 'Ignorieren'];
+/** Kategorien, denen man eine Buchung zuordnen kann (nach Vorzeichen), gruppiert nach Typ. */
+export function zielKategorien(m, betrag) {
+  const typen = m.typen && Object.keys(m.typen).length ? m.typen
+    : Object.fromEntries([...m.kategorien.map((k) => [k.kategorie, k.typ]), ...m.eingabe.map((e) => [e.kategorie, e.typ])]);
+  const erlaubt = betrag > 0 ? ['Einnahme', 'Ignorieren'] : ['Muss', 'Wichtig', 'Wunsch', 'Sparen', 'Ignorieren'];
+  const gruppen = new Map();
+  for (const [name, typ] of Object.entries(typen)) {
+    if (!erlaubt.includes(typ)) continue;
+    if (!gruppen.has(typ)) gruppen.set(typ, []);
+    gruppen.get(typ).push(name);
+  }
+  return [...gruppen.entries()].sort((a, b) => ZIEL_REIHENFOLGE.indexOf(a[0]) - ZIEL_REIHENFOLGE.indexOf(b[0]))
+    .map(([typ, namen]) => ({ typ, name: typ === 'Ignorieren' ? 'Nicht mitzählen' : (PRIO_NAME[typ] || typ), namen }));
+}
+
+/** Wirkung einer geplanten Ausgabe auf Budget und Puffer (Kauf-Check und Eintragen). */
+export function wirkung(m, kategorie, betrag) {
+  const k = m.kategorien.find((x) => x.kategorie === kategorie);
+  if (!k || !(betrag > 0)) return null;
+  if (k.topf === 'Ja') {
+    const t = m.toepfe.find((x) => x.topf === kategorie);
+    const stand = t ? (Number(t.stand) || 0) : 0;
+    const nach = Math.round((stand - betrag) * 100) / 100;
+    return { art: 'topf', ton: nach >= 0 ? 'good' : 'warn', nach, stand, k };
+  }
+  const alltag = m.alltag.kategorien.some((x) => x.kategorie === kategorie);
+  const proTagNach = alltag && m.tageRest > 0 ? (m.alltag.rest - betrag) / m.tageRest : null;
+  if (k.plan_budget <= 0) {
+    const puffer = Math.round((m.frei - betrag) * 100) / 100;
+    return { art: 'ungeplant', ton: puffer >= 0 ? 'warn' : 'bad', nach: -betrag, puffer, proTagNach, k };
+  }
+  const nach = Math.round((k.rest - betrag) * 100) / 100;
+  const ueber = nach < 0 ? Math.min(betrag, -nach) : 0;
+  const puffer = Math.round((m.frei - ueber) * 100) / 100;
+  const ton = nach >= Math.max(5, 0.1 * k.plan_budget) ? 'good' : nach >= 0 ? 'warn' : 'bad';
+  return { art: 'budget', ton, nach, puffer, proTagNach, k };
+}
+
+export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, planAktiv }) {
+  const kz = d.kz || {};
+  const out = [];
+  if (planAktiv && frei < 0) out.push({ ton: 'bad', text: `Du liegst ${eur(-frei)} über dem Plan. Bis zum Geldeingang nur noch das Nötigste.`, ziel: 'budget' });
+  const ueber = kategorien.filter((k) => k.status === 'drüber' || k.status === 'ungeplant').sort((a, b) => a.rest - b.rest);
+  if (ueber.length) {
+    const namen = ueber.slice(0, 3).map((k) => `${k.kategorie} (+${eur0(-k.rest)})`).join(', ');
+    out.push({ ton: 'bad', text: `${ueber.length === 1 ? 'Eine Kategorie' : ueber.length + ' Kategorien'} über Budget: ${namen}${ueber.length > 3 ? ' …' : ''}`, ziel: 'budget' });
+  }
+  const unbekannt = (d.unbekannt || []).length;
+  if (unbekannt) out.push({ ton: 'warn', text: `${unbekannt === 1 ? 'Eine Buchung hat' : unbekannt + ' Buchungen haben'} noch keine Kategorie.`, ziel: 'zuordnen', knopf: 'Zuordnen' });
+  const abgleich = (kz.kontostand_bank && kz.kontostand_bank.t) || '';
+  if (abgleich && !abgleich.startsWith('stimmt')) out.push({ ton: 'warn', text: `Kontostand passt nicht zur Bank (${abgleich.replace('Differenz zur Bank: ', 'Differenz ')}). Fehlt eine Buchung?`, ziel: 'import' });
+  if (offene > 0) out.push({ ton: 'info', text: `${offene === 1 ? 'Ein eigener Eintrag wartet' : offene + ' eigene Einträge warten'} auf die Bankbuchung. Der nächste Import führt sie zusammen.`, ziel: 'buchungen' });
+  return out;
+}
+
+export function termineBauen({ kz, heute, monatEnde }) {
+  const t = (k) => (kz[k] && kz[k].t) || '';
+  const w = (k) => zahlOder0(kz[k] && kz[k].w);
+  const liste = [];
+  if (t('geldeingang')) liste.push({ datum: t('geldeingang'), titel: 'Geldeingang', text: `${eur(w('geldeingang'))} erwartet`, icon: 'in', ton: 'good' });
+  if (t('urlaub_ueberweisen')) liste.push({ datum: t('urlaub_ueberweisen'), titel: 'Urlaubskasse', text: `${eur0(w('urlaub_ueberweisen'))} aufs Urlaubskonto überweisen`, icon: 'sun', ton: 'sun' });
+  if (t('haushalt')) liste.push({ datum: t('haushalt'), titel: 'Haushalt', text: `${eur0(w('haushalt'))} überweisen`, icon: 'home', ton: 'neutral' });
+  if (t('apotheke_topf')) liste.push({ datum: t('apotheke_topf'), titel: 'Apotheke (ca.)', text: `im Topf: ${eur0(w('apotheke_topf'))}`, icon: 'plus-circle', ton: 'neutral' });
+  const rate = t('rate_naechste');
+  if (rate && rate.includes('|')) {
+    const [name, ende] = rate.split('|');
+    liste.push({ datum: ende, titel: `${name}: letzte Rate`, text: `danach ${eur0(w('rate_naechste'))} mehr pro Monat für die Urlaubskasse`, icon: 'unlock', ton: 'sun' });
+  }
+  if (monatEnde) liste.push({ datum: monatEnde, titel: 'Monatsabschluss', text: 'Kontostand prüfen, Überschuss in die Urlaubskasse', icon: 'calendar', ton: 'neutral' });
+  return liste.filter((x) => x.datum >= heute).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0));
+}
+
+export function abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand }) {
+  const liste = d.abschluss || [];
+  const planStart = (d.einstellungen && d.einstellungen.planStart) || '';
+  const sockel = (d.einstellungen && d.einstellungen.sockel) || 0;
+  const vorher = liste.find((a) => a.bis === plusTage(monatStart, -1));
+  if (vorher && !vorher.erledigt && vorher.monat >= planStart && tageZwischen(vorher.bis, heute) <= 20) {
+    return { ...vorher, sockel, vorschlag: kontostand, spaet: true };
+  }
+  const aktuell = liste.find((a) => a.monat === monatStart);
+  if (aktuell && !aktuell.erledigt && aktuell.monat >= planStart && tageZwischen(heute, monatEnde) <= 2) {
+    return { ...aktuell, sockel, vorschlag: kontostand, spaet: false };
+  }
+  return null;
+}
+
+/** Kategorien fürs Eintragen: die häufigsten zuerst. */
+export function eingabeKategorien(m, art) {
+  const einnahme = art === 'Einnahme';
+  const haeufig = {};
+  for (const b of m.buchungen.slice(0, 250)) haeufig[b.kategorie] = (haeufig[b.kategorie] || 0) + 1;
+  return m.eingabe
+    .filter((e) => (e.typ === 'Einnahme') === einnahme)
+    .map((e) => {
+      const k = m.kategorien.find((x) => x.kategorie === e.kategorie);
+      return { name: e.kategorie, typ: e.typ, reihenfolge: zahlOder0(e.reihenfolge), anzahl: haeufig[e.kategorie] || 0,
+        rest: k && k.plan_budget > 0 && k.topf !== 'Ja' ? k.rest : null, topf: k ? k.topf === 'Ja' : false };
+    })
+    .sort((a, b) => b.anzahl - a.anzahl || a.reihenfolge - b.reihenfolge);
+}
+
+/** Kontostand-Eingabe: erlaubt auch 0 und negative Werte ("-12,50"). */
+export function zahlAusEingabe(text) {
+  let s = String(text || '').replace(/[\s€]/g, '').replace('−', '-').replace(/[.,]$/, '');
+  if (!s) return null;
+  const minus = s.startsWith('-');
+  if (minus) s = s.slice(1);
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 10000000 ? null : Math.round((minus ? -n : n) * 100) / 100;
+}
+
+export function neueId(jetzt = Date.now(), zufall = Math.random) {
+  return 'H-' + jetzt + '-' + Math.floor(zufall() * 1e8).toString(36).padStart(5, '0');
+}

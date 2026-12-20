@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Finanzen</title>
+<meta name="description" content="Budget, Ausgaben und Urlaubskasse im Griff, am Handy und am PC.">
+<meta name="theme-color" content="#eef3f6">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanzen">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<!--MODULE-->
+<link rel="modulepreload" href="js/api.js">
+<link rel="modulepreload" href="js/charts.js">
+<link rel="modulepreload" href="js/demo.js">
+<link rel="modulepreload" href="js/import.js">
+<link rel="modulepreload" href="js/lib.js">
+<link rel="modulepreload" href="js/logic.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/views/budget.js">
+<link rel="modulepreload" href="js/views/einrichtung.js">
+<link rel="modulepreload" href="js/views/eintragen.js">
+<link rel="modulepreload" href="js/views/feier.js">
+<link rel="modulepreload" href="js/views/importieren.js">
+<link rel="modulepreload" href="js/views/mehr.js">
+<link rel="modulepreload" href="js/views/start.js">
+<link rel="modulepreload" href="js/views/teile.js">
+<link rel="modulepreload" href="js/views/ziele.js">
+<link rel="modulepreload" href="vendor/preact-htm.js">
+<!--/MODULE-->
+<script>
+  // Hell oder dunkel sofort setzen, damit nichts aufblitzt
+  try {
+    var d = JSON.parse(localStorage.getItem('fz.design') || '"auto"');
+    if (d === 'hell') document.documentElement.dataset.theme = 'light';
+    if (d === 'dunkel') document.documentElement.dataset.theme = 'dark';
+    var dunkel = d === 'dunkel' || (d !== 'hell' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', dunkel ? '#0b1a20' : '#eef3f6');
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="start-huelle" class="start-huelle" aria-hidden="true">
+  <svg viewBox="0 0 100 100"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e7490"/><stop offset="1" stop-color="#0f9f8f"/></linearGradient></defs>
+    <rect width="100" height="100" rx="24" fill="url(#sg)"/><circle cx="70" cy="31" r="11" fill="#fbbf24"/>
+    <path d="M24 68 40 53l14 8 22-20" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M26 79h48" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-linecap="round"/></svg>
+</div>
+<noscript><p style="padding:24px;font:16px system-ui">Diese App braucht JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

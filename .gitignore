@@ -1,0 +1,5 @@
+# Private Testdaten (echte Kontodaten) gehören nicht ins Repository
+tests/fixtures/
+tests/server.test.mjs
+node_modules/
+*.log

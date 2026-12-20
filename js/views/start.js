@@ -1,0 +1,172 @@
+// Startbildschirm: das Wichtigste für heute.
+import { html, useState } from '../lib.js';
+import { oeffne, navigiere, abhaken, abschliessen, zustand } from '../store.js';
+import { Icon, Balken, Zahl } from '../ui.js';
+import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen } from '../logic.js';
+import { BuchungZeile } from './teile.js';
+
+export function Start({ m }) {
+  const sp = m.spiel;
+  return html`<div class="seite start">
+    <header class="seitenkopf start-kopf">
+      <div class="seitenkopf-text">
+        <p class="ueberzeile">${gruss()}</p>
+        <h1>${datumLang(m.heute)}</h1>
+      </div>
+      <div class="kopf-chips">
+        <button class=${'chip chip-serie' + (sp.serie.heuteDabei ? ' an' : '')} onClick=${() => navigiere('ziele')} aria-label=${`Pflege-Serie: ${sp.serie.tage} Tage`}>
+          <${Icon} name="flame" size=${17} /><b>${sp.serie.tage}</b>
+        </button>
+        <button class="chip chip-rang" onClick=${() => navigiere('ziele')} aria-label=${`Rang ${sp.rang.name} mit ${sp.xp} Punkten`}>
+          <${Icon} name="gear" size=${17} /><b>${sp.rang.name}</b>
+        </button>
+      </div>
+    </header>
+    <div class="start-raster">
+      <div class="start-haupt">
+        <${Held} m=${m} />
+        <${Mission} m=${m} />
+        ${m.abschluss ? html`<${AbschlussKarte} m=${m} />` : null}
+        <${Hinweise} m=${m} />
+      </div>
+      <div class="start-seite">
+        <${UrlaubMini} m=${m} />
+        <${Termine} m=${m} />
+        <${Zuletzt} m=${m} />
+      </div>
+    </div>
+  </div>`;
+}
+
+function Held({ m }) {
+  const a = m.alltag;
+  const ueber = a.rest < 0;
+  const vorEinplan = !m.planAktiv;
+  const zuSchnell = a.verbraucht > a.monatVorbei + 0.08;
+  return html`<section class="held" aria-labelledby="held-titel">
+    <div class="held-glanz" aria-hidden="true"></div>
+    <p class="held-label" id="held-titel">${vorEinplan ? 'Pro Tag bis zum Geldeingang' : 'Heute drin'}</p>
+    <p class="held-zahl"><${Zahl} wert=${Math.max(0, a.proTag)} format=${eur0} /></p>
+    <p class="held-sub">${ueber
+      ? html`Alltagsbudget um <b>${eur0(-a.rest)}</b> überzogen. Bis ${datumKurz(m.monatEnde)} nur noch das Nötigste.`
+      : vorEinplan ? html`Noch ${m.tageRest} Tage bis ${datumKurz(m.monatEnde)}`
+        : html`Fürs Alltägliche noch <b>${eur0(a.rest)}</b> bis ${datumKurz(m.monatEnde)} · ${m.tageRest} ${m.tageRest === 1 ? 'Tag' : 'Tage'}`}</p>
+    ${m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10 ? html`<button class="held-hinweis" onClick=${() => navigiere('import')}>
+      <${Icon} name="info" size=${15} />Bankdaten nur bis ${datumKurz(m.letzteBank)} · Kontoauszug importieren</button>` : null}
+    ${vorEinplan ? null : html`<div class="held-tempo">
+      <div class="tempo-zeile"><span>Monat vorbei</span><${Balken} anteil=${a.monatVorbei} ton="hell" /><b>${Math.round(a.monatVorbei * 100)} %</b></div>
+      <div class="tempo-zeile"><span>Budget verbraucht</span><${Balken} anteil=${a.verbraucht} ton=${zuSchnell ? 'warn-hell' : 'hell'} /><b>${Math.round(a.verbraucht * 100)} %</b></div>
+    </div>`}
+    <div class="held-fuss">
+      <div><span>Kontostand</span><b><${Zahl} wert=${m.kontostand} format=${eur} /></b></div>
+      <div><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : ''}><${Zahl} wert=${m.frei} format=${eur} /></b></div>
+    </div>
+  </section>`;
+}
+
+function Mission({ m }) {
+  const s = m.spiel.serie;
+  const tage = (n) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
+  if (s.heuteDabei) {
+    return html`<section class="karte mission erledigt">
+      <div class="mission-icon"><${Icon} name="flame" size=${26} /></div>
+      <div class="mission-text">
+        <h2>Serie gesichert: ${tage(s.tage)}</h2>
+        <p>Heute ${m.spiel.heutePunkte} Punkte gesammelt. Jede weitere Ausgabe bringt 10 Punkte.</p>
+      </div>
+      <button class="btn leise" onClick=${() => oeffne('eintragen')}><${Icon} name="plus" size=${18} />Eintragen</button>
+    </section>`;
+  }
+  return html`<section class="karte mission">
+    <div class="mission-icon"><${Icon} name="flame" size=${26} /></div>
+    <div class="mission-text">
+      <h2>${s.tage ? `Halte deine Serie: ${tage(s.tage)}` : 'Starte deine Pflege-Serie'}</h2>
+      <p>Trag ein, was du heute ausgegeben hast. War nichts, hake den Tag einfach ab.</p>
+    </div>
+    <div class="mission-knoepfe">
+      <button class="btn primaer" onClick=${() => oeffne('eintragen')}><${Icon} name="plus" size=${18} />Ausgabe</button>
+      <button class="btn" onClick=${() => abhaken().catch(() => {})}><${Icon} name="check" size=${18} />Tag abhaken</button>
+    </div>
+  </section>`;
+}
+
+function AbschlussKarte({ m }) {
+  const a = m.abschluss;
+  const [text, setText] = useState(String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ','));
+  const [laeuft, setLaeuft] = useState(false);
+  const wert = zahlAusEingabe(text);
+  const extra = wert === null ? 0 : Math.max(0, Math.round((wert - a.sockel) * 100) / 100);
+  const speichern = async () => {
+    if (wert === null) return;
+    setLaeuft(true);
+    try { await abschliessen(a.monat, wert); } catch (e) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
+  };
+  return html`<section class="karte abschluss-karte">
+    <div class="karten-kopf"><${Icon} name="calendar" /><h2>Monatsabschluss ${monatName(a.bis)}</h2></div>
+    <p class="leise-text">${a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}Prüfe deinen Kontostand. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.</p>
+    <div class="abschluss-zeile">
+      <label class="feld">
+        <span>Kontostand laut Bank-App</span>
+        <input class="eingabe" inputmode="decimal" id="abschluss-kontostand" value=${text} onInput=${(e) => setText(e.target.value)} />
+      </label>
+      <div class="abschluss-extra"><span>Extra in die Urlaubskasse</span><b>${eur(extra)}</b></div>
+    </div>
+    <button class="btn primaer breit" disabled=${wert === null || laeuft} onClick=${speichern}>
+      <${Icon} name="check" size=${18} />${laeuft ? 'Wird gespeichert …' : 'Abschluss speichern · +100 Punkte'}
+    </button>
+  </section>`;
+}
+
+function Hinweise({ m }) {
+  return html`<section class="karte">
+    <h2 class="karten-titel">Darauf achten</h2>
+    ${m.hinweise.length ? html`<ul class="hinweise">${m.hinweise.map((h) => html`<li>
+      <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
+        <span class="hinweis-punkt" aria-hidden="true"></span>
+        <span class="hinweis-text">${h.text}</span>
+        <${Icon} name="chevron" size=${18} />
+      </button></li>`)}</ul>`
+      : m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10
+        ? html`<p class="leise-text">Keine Warnungen. Die Bankdaten reichen aber nur bis ${datumKurz(m.letzteBank)}, nach dem nächsten Import siehst du den echten Stand.</p>`
+        : html`<p class="alles-gut"><${Icon} name="check" size=${20} />Alles im grünen Bereich.</p>`}
+  </section>`;
+}
+
+function UrlaubMini({ m }) {
+  const u = m.urlaub;
+  return html`<button class="karte urlaub-mini" onClick=${() => navigiere('ziele')} aria-label=${`Urlaubskasse ${eur(u.stand)} von ${eur(u.ziel)}`}>
+    <div class="urlaub-mini-icon"><${Icon} name="suitcase" size=${24} /></div>
+    <div class="urlaub-mini-text">
+      <span class="ueberzeile">Urlaubskasse</span>
+      <b>${eur0(u.stand)} <small>von ${eur0(u.ziel)}</small></b>
+      <${Balken} anteil=${u.anteil} ton="sun" />
+    </div>
+    <${Icon} name="chevron" size=${18} />
+  </button>`;
+}
+
+const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+function Termine({ m }) {
+  const liste = m.termine.slice(0, 5);
+  return html`<section class="karte">
+    <h2 class="karten-titel">Als Nächstes</h2>
+    ${liste.length ? html`<ul class="termine">${liste.map((t) => html`<li class="termin">
+      <div class=${'termin-datum ton-' + t.ton}><b>${Number(t.datum.slice(8, 10))}</b><span>${MON[Number(t.datum.slice(5, 7)) - 1]}</span></div>
+      <div class="termin-text"><b>${t.titel}</b><span>${t.text}</span></div>
+      <span class="termin-wann">${wannText(t.datum, m.heute)}</span>
+    </li>`)}</ul>` : html`<p class="leise-text">Keine anstehenden Termine.</p>`}
+  </section>`;
+}
+
+function Zuletzt({ m }) {
+  const liste = m.buchungen.slice(0, 5);
+  return html`<section class="karte">
+    <div class="karten-kopf zwischen"><h2 class="karten-titel">Zuletzt</h2>
+      <button class="text-knopf" onClick=${() => navigiere('buchungen')}>Alle Buchungen<${Icon} name="chevron" size=${16} /></button></div>
+    ${liste.length ? html`<ul class="liste">${liste.map((b) => html`<${BuchungZeile} b=${b} m=${m} kompakt />`)}</ul>`
+      : html`<p class="leise-text">Noch keine Buchungen.</p>`}
+    ${zustand.ausstehend.some((e) => e.zustand === 'wartet') ? html`<p class="hinweis-klein"><${Icon} name="cloudoff" size=${16} />Einträge warten auf Netz und werden automatisch übertragen.</p>` : null}
+  </section>`;
+}
+

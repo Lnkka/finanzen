@@ -1,0 +1,354 @@
+// Ende-zu-Ende-Tests im echten Browser (Chromium über Playwright) gegen den nachgebauten Google-Server.
+// Aufruf: node --test --test-concurrency=1 tests/e2e.mjs
+// Startet den Testserver selbst auf den Ports 8090/8091. Optional: FZ_CSV=<Kontoauszug.csv> für den Import-Test mit echter Datei.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const wurzel = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = 8090, APIP = 8091;
+const BASIS = `http://localhost:${APP}/finanzen-app/`;
+const API = `http://localhost:${APIP}/macros/s/TEST/exec`;
+const CSV = process.env.FZ_CSV || '';
+
+let server, browser, ctx, page;
+const meldungen = [];
+
+const steuer = async (q) => (await fetch(`http://localhost:${APIP}/steuer?${q}`)).json();
+const blatt = (name) => steuer('tabelle=' + encodeURIComponent(name));
+const ohneApo = (v) => String(v == null ? '' : v).replace(/^'/, '');
+const handyZeilen = async (betrag) => (await blatt('Buchungen')).filter((r) => r[5] === 'Handy' && Math.abs(Number(r[1]) + betrag) < 0.001);
+const warte = (p = page) => p.evaluate(() => JSON.parse(localStorage.getItem('fz.warteschlange') || '[]'));
+async function toastMit(muster, p = page) {
+  let zuletzt = '';
+  try {
+    await bis(async () => { zuletzt = await p.locator('.toast .toast-text').textContent({ timeout: 500 }).catch(() => ''); return muster.test(zuletzt); }, 8000);
+  } catch (e) { throw new Error(`Hinweis ${muster} kam nicht. Zuletzt: „${zuletzt}“`); }
+  return zuletzt;
+}
+const bis = async (fn, ms = 10000) => {
+  const ende = Date.now() + ms;
+  for (;;) { const w = await fn(); if (w) return w; if (Date.now() > ende) throw new Error('Zeit abgelaufen'); await new Promise((r) => setTimeout(r, 150)); }
+};
+
+function beobachte(p, name) {
+  p.on('pageerror', (e) => meldungen.push(`${name} pageerror: ${e.message}`));
+  p.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    // Netzfehler sind in den Offline-Tests gewollt
+    if (/ERR_INTERNET_DISCONNECTED|ERR_EMPTY_RESPONSE|ERR_CONNECTION|Failed to load resource|Failed to fetch/.test(t)) return;
+    meldungen.push(`${name} console: ${t}`);
+  });
+}
+
+async function feiernWeg(p = page) {
+  for (let i = 0; i < 8; i++) {
+    const knopf = p.locator('.feier .btn').first();
+    if (!(await knopf.isVisible().catch(() => false))) return;
+    await knopf.click();
+    await p.waitForTimeout(300);
+  }
+}
+
+async function eintragen(betrag, chip = 0, p = page) {
+  await feiernWeg(p);
+  await p.keyboard.press('n');
+  await p.waitForSelector('.blatt .betrag-eingabe');
+  await p.fill('.blatt .betrag-eingabe', betrag);
+  await p.click(`.blatt .kat-chip >> nth=${chip}`);
+  await p.click('.blatt-fuss .btn');
+  await p.waitForSelector('.blatt', { state: 'detached' });
+}
+
+test.before(async () => {
+  server = spawn(process.execPath, [path.join(wurzel, 'tests/dev-server.mjs'), String(APP), String(APIP)], { stdio: 'pipe' });
+  await bis(async () => { try { await steuer('neu=1'); return true; } catch (e) { return false; } });
+  browser = await chromium.launch();
+  ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
+  page = await ctx.newPage();
+  beobachte(page, 'Handy');
+});
+
+const FOTOS = process.env.FZ_FOTOS || '';
+let nr = 0;
+test.afterEach(async () => {
+  nr++;
+  if (FOTOS && page) await page.screenshot({ path: path.join(FOTOS, `e2e-${String(nr).padStart(2, '0')}.png`) }).catch(() => {});
+});
+
+test.after(async () => {
+  if (browser) await browser.close();
+  if (server) server.kill();
+});
+
+test('Verbinden über die Adresse', async () => {
+  await page.goto(BASIS);
+  await page.fill('input[type=url]', API);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('.feier');
+  assert.match(await page.textContent('.feier'), /Startklar/);
+  await feiernWeg();
+  await page.waitForSelector('.held');
+  assert.equal(await page.locator('#start-huelle').count(), 0);
+  // Offline-Speicher ist bereit
+  await page.evaluate(() => navigator.serviceWorker.ready);
+});
+
+test('Tag abhaken', async () => {
+  await page.evaluate(() => { location.hash = 'start'; });
+  await feiernWeg();
+  // Das Verbinden zählt schon als Pflege für heute: die Tagesaufgabe zeigt „Serie gesichert“
+  assert.match(await page.textContent('.mission.erledigt'), /Serie gesichert/);
+  await page.evaluate(() => import('./js/store.js').then((s) => s.abhaken()));
+  await toastMit(/Tag abgehakt/);
+  const akt = await blatt('Aktivität');
+  assert.ok(akt.some((r) => String(r[2]) === 'checkin'), 'Abhaken steht in der Tabelle');
+  // zweites Mal: keine doppelten Punkte
+  await page.evaluate(() => import('./js/store.js').then((s) => s.abhaken()));
+  await toastMit(/schon abgehakt/);
+  assert.equal((await blatt('Aktivität')).filter((r) => String(r[2]) === 'checkin').length, 1);
+});
+
+test('Offline eintragen, offline neu starten, danach automatisch übertragen', async () => {
+  await ctx.setOffline(true);
+  await eintragen('4,20', 0);
+  await toastMit(/Offline gespeichert/);
+  const w = await warte();
+  assert.equal(w.length, 1);
+  assert.equal(w[0].betrag, 4.2);
+
+  await page.reload();
+  await page.waitForSelector('.held');
+  assert.equal((await warte()).length, 1, 'Eintrag überlebt den Neustart');
+  // Hinweis: Die Offline-Nachbildung von Chromium lässt die erste Anfrage manchmal noch zum Server durch
+  // (Antwort geht dann verloren). Entscheidend ist, dass es am Ende genau eine Zeile gibt.
+
+  await ctx.setOffline(false);
+  await bis(async () => (await warte()).length === 0);
+  await toastMit(/übertragen/);
+  const z = await handyZeilen(4.2);
+  assert.equal(z.length, 1);
+  assert.equal(ohneApo(z[0][9]), w[0].id);
+  assert.equal(z[0][6], 'offen');
+});
+
+test('Tabelle beschäftigt: Eintrag bleibt in der Warteschlange und geht später durch', async () => {
+  await steuer('fehler=beschaeftigt&fehlerAnzahl=1');
+  await eintragen('3,10', 0);
+  await toastMit(/bleibt gespeichert/);
+  assert.equal((await warte()).length, 1);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await bis(async () => (await warte()).length === 0);
+  assert.equal((await handyZeilen(3.1)).length, 1);
+});
+
+test('Antwort geht verloren: erneutes Senden legt keinen doppelten Eintrag an', async () => {
+  // Chromium wiederholt eine POST-Anfrage nach abgebrochener Verbindung selbst (über jede offene Verbindung
+  // im Pool). Deshalb gehen hier bis zu 10 Antworten verloren, bis die App einen Netzfehler sieht.
+  await steuer('wegNachSchreiben=10');
+  await eintragen('2,30', 0);
+  await toastMit(/Offline gespeichert/);
+  const versuche = 10 - (await steuer('')).wegNachSchreiben;
+  await steuer('wegNachSchreiben=0');
+  assert.ok(versuche >= 1);
+  assert.equal((await warte()).length, 1);
+  assert.equal((await handyZeilen(2.3)).length, 1, `Server hat schon geschrieben (${versuche} Versuche angekommen)`);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await bis(async () => (await warte()).length === 0);
+  assert.equal((await handyZeilen(2.3)).length, 1, 'kein Doppel');
+});
+
+test('Rückgängig, während der Eintrag noch gesendet wird', async () => {
+  await steuer('verzoegerung=1500');
+  await eintragen('1,11', 0);
+  await page.click('.toast-aktion');
+  await toastMit(/wird entfernt/);
+  await steuer('verzoegerung=0');
+  await bis(async () => (await warte()).length === 0);
+  await bis(async () => (await handyZeilen(1.11)).length === 0);
+});
+
+test('Rückgängig nach dem Speichern', async () => {
+  await eintragen('5,55', 0);
+  await bis(async () => (await warte()).length === 0 && (await handyZeilen(5.55)).length === 1);
+  await feiernWeg();
+  await page.click('.toast-aktion');
+  await bis(async () => (await handyZeilen(5.55)).length === 0);
+  await toastMit(/entfernt/);
+});
+
+test('Eigenen Eintrag in den Buchungen öffnen und löschen', async () => {
+  await eintragen('6,66', 0);
+  await bis(async () => (await warte()).length === 0 && (await handyZeilen(6.66)).length === 1);
+  await feiernWeg();
+  await page.evaluate(() => { location.hash = 'buchungen'; });
+  await page.click('text=6,66');
+  await page.waitForSelector('.blatt');
+  await page.click('.blatt >> text=Eintrag löschen');
+  await page.click('.blatt .frage-zeile .btn.gefahr');
+  await bis(async () => (await handyZeilen(6.66)).length === 0);
+});
+
+test('Monatsabschluss kurz vor Monatsende', async () => {
+  await page.evaluate(() => { location.hash = 'start'; });
+  const karte = page.locator('.abschluss-karte');
+  if (!(await karte.count())) { test.skip?.('Kein Abschluss fällig an diesem Tag'); return; }
+  await page.fill('#abschluss-kontostand', '300,00');
+  assert.match(await karte.textContent(), /50,00/);
+  await karte.locator('.btn').click();
+  await toastMit(/Monatsabschluss gespeichert/);
+  await bis(async () => (await page.locator('.abschluss-karte').count()) === 0);
+});
+
+test('Import: echte Datei ohne Neues, dann neue Zeilen mit Zuordnung und Zusammenführung', async (t) => {
+  if (!CSV || !fs.existsSync(CSV)) { t.skip('FZ_CSV nicht gesetzt'); return; }
+  await feiernWeg();
+  // ein offener eigener Eintrag, den der Import mit der Bank verbinden soll
+  await eintragen('7,77', 0);
+  await bis(async () => (await warte()).length === 0 && (await handyZeilen(7.77)).length === 1);
+  await feiernWeg();
+  const handyId = ohneApo((await handyZeilen(7.77))[0][9]);
+
+  await page.evaluate(() => { location.hash = 'import'; });
+  await page.setInputFiles('input[type=file]', CSV);
+  await page.waitForSelector('text=Nichts Neues');
+  const zeilen = fs.readFileSync(CSV, 'utf8').split(/\r?\n/);
+  assert.match(await page.textContent('.seite.import'), new RegExp(`Alle ${zeilen.filter((z) => /^\d\d\.\d\d\.\d{4};/.test(z)).length} Buchungen`));
+
+  await page.click('text=Andere Datei');
+  const heute = new Date();
+  const tag = (d) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  const neu = [
+    `${tag(heute)};${tag(heute)};Lastschrift;NEUER TESTLADEN GMBH Kartenzahlung;-9,99;EUR;DE00;Sonstiges;;NEUER TESTLADEN GMBH;`,
+    `${tag(heute)};${tag(heute)};Lastschrift;KIOSK AM ECK Kartenzahlung;-7,77;EUR;DE00;Sonstiges;;KIOSK AM ECK;`
+  ];
+  const ziel = fs.mkdtempSync('/tmp/fz-e2e-') + '/auszug.csv';
+  fs.writeFileSync(ziel, [zeilen[0], ...neu, ...zeilen.slice(1)].join('\r\n'));
+  await page.setInputFiles('input[type=file]', ziel);
+  await page.waitForSelector('.unbekannt-liste');
+  const kz = await page.locator('.kennzahl b').allTextContents();
+  assert.deepEqual(kz.map(Number), [2, zeilen.filter((z) => /^\d\d\.\d\d\.\d{4};/.test(z)).length, 1]);
+  const auswahl = page.locator('.unbekannt select');
+  await auswahl.selectOption({ index: 1 }); // erste echte Kategorie (0 = „Später zuordnen“)
+  const merken = page.locator('.unbekannt input[type=checkbox]');
+  if (!(await merken.isChecked())) await merken.check();
+  await page.click('button:has-text("Buchungen importieren")');
+  await page.waitForSelector('.import-fertig');
+  const fertig = await page.textContent('.import-fertig');
+  assert.match(fertig, /2 Buchungen importiert/);
+  assert.match(fertig, /1 deiner Einträge mit der Bank verbunden/);
+  assert.match(fertig, /1 neue Regeln gemerkt/);
+
+  const b = await blatt('Buchungen');
+  const handy = b.filter((r) => ohneApo(r[9]) === handyId);
+  assert.equal(handy.length, 1);
+  assert.equal(handy[0][6], 'zusammengeführt', 'eigener Eintrag ist mit der Bankbuchung verbunden');
+  assert.equal(handy[0][8], 'Nein', 'und zählt nicht doppelt');
+  const kiosk = b.find((r) => String(r[2]).includes('KIOSK AM ECK'));
+  assert.ok(kiosk, 'Bankbuchung ist da');
+  const regeln = await blatt('Regeln');
+  assert.ok(regeln.some((r) => String(r[0]).toLowerCase().includes('neuer testladen')), 'Regel gemerkt');
+  await feiernWeg();
+});
+
+test('Kauf-Check führt direkt zum Eintragen mit Betrag', async () => {
+  await feiernWeg();
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await page.click('text=Kauf-Check');
+  await page.waitForSelector('.kaufcheck');
+  await page.fill('.kaufcheck .betrag-eingabe', '50');
+  await page.click('.kaufcheck .kat-chip >> nth=0');
+  await page.waitForSelector('.kaufcheck .urteil, .kaufcheck .wirkung');
+  const gekauft = page.locator('button:has-text("Gleich eintragen")');
+  if (await gekauft.count()) {
+    await gekauft.click();
+    await page.waitForSelector('.blatt .betrag-eingabe');
+    assert.equal(await page.inputValue('.blatt .betrag-eingabe'), '50');
+  }
+  await page.keyboard.press('Escape');
+  await page.goBack().catch(() => {});
+});
+
+test('Zweites Gerät über den Einrichtungslink verbinden', async () => {
+  const v = await page.evaluate(() => JSON.parse(localStorage.getItem('fz.verbindung')));
+  const link = BASIS + '#verbinden=' + Buffer.from(JSON.stringify({ u: v.url, k: v.k })).toString('base64url');
+  const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p2 = await ctx2.newPage();
+  beobachte(p2, 'PC');
+  await p2.goto(link);
+  await p2.waitForSelector('.held');
+  assert.ok(!p2.url().includes('verbinden='), 'Schlüssel ist aus der Adresse entfernt');
+  const v2 = await p2.evaluate(() => JSON.parse(localStorage.getItem('fz.verbindung')));
+  assert.equal(v2.k, v.k);
+  await feiernWeg(p2);
+  await eintragen('8,88', 0, p2);
+  await bis(async () => (await handyZeilen(8.88)).length === 1);
+  await ctx2.close();
+});
+
+test('Darstellung hell, dunkel, automatisch', async () => {
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await page.click('button:has-text("Dunkel")');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  await page.click('button:has-text("Hell")');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  await page.click('button:has-text("Automatisch")');
+  assert.equal(await page.getAttribute('html', 'data-theme'), null);
+});
+
+test('Neue Version: Hinweis erscheint und „Neu laden“ aktiviert sie', async () => {
+  await page.evaluate(() => { location.hash = 'start'; });
+  await steuer('swZusatz=test-' + Date.now());
+  await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+  await page.waitForSelector('text=Eine neue Version ist da.', { timeout: 15000 });
+  const alt = await page.evaluate(() => navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL);
+  await Promise.all([page.waitForEvent('load', { timeout: 15000 }), page.click('.banner >> text=Neu laden')]);
+  await page.waitForSelector('.held');
+  assert.equal(await page.locator('text=Eine neue Version ist da.').count(), 0);
+  const waiting = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting);
+  assert.equal(waiting, false);
+  assert.ok(alt);
+  await steuer('swZusatz=');
+});
+
+test('Installierbar (Manifest und Offline-Speicher)', async () => {
+  const cdp = await ctx.newCDPSession(page);
+  const { errors } = await cdp.send('Page.getAppManifest');
+  assert.deepEqual(errors, []);
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  assert.deepEqual(installabilityErrors, []);
+});
+
+test('Ladezeit', async () => {
+  const kalt = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
+  const p = await kalt.newPage();
+  const cdp = await kalt.newCDPSession(p);
+  // langsames Handy-Netz und gedrosselte CPU nachstellen
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const v = await page.evaluate(() => localStorage.getItem('fz.verbindung'));
+  await p.goto(BASIS);
+  await p.evaluate((v) => localStorage.setItem('fz.verbindung', v), v);
+  const t0 = Date.now();
+  await p.reload();
+  await p.waitForSelector('.held', { timeout: 30000 });
+  const erstes = Date.now() - t0;
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  const t1 = Date.now();
+  await p.reload();
+  await p.waitForSelector('.held', { timeout: 30000 });
+  const zweites = Date.now() - t1;
+  console.log(`Ladezeit (3G, CPU/4): erster Start ${erstes} ms, wiederholter Start ${zweites} ms`);
+  assert.ok(zweites < 4000, 'wiederholter Start unter 4 s');
+  await kalt.close();
+});
+
+test('Keine Fehler in der Konsole', () => {
+  assert.deepEqual(meldungen, []);
+});
