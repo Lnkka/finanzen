@@ -17,7 +17,12 @@ test('Budgetmonat: Stichtag 23, Übergangsgeld zählt ab dem 18. schon zum neuen
   assert.equal(budgetmonat('2027-01-05', ''), '2026-12-23');
   assert.equal(budgetmonat('2026-01-05', ''), '2025-12-23');
   assert.equal(budgetmonat('2026-12-18', 'Übergangsgeld'), '2026-12-23');
-  assert.equal(budgetmonat('2026-12-17', 'Übergangsgeld'), '2026-11-23');
+  assert.equal(budgetmonat('2026-12-15', 'Übergangsgeld'), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-14', 'Übergangsgeld'), '2026-11-23');
+  const beginn = { kennung: '2026-12-23', tag: '2026-12-18' };
+  assert.equal(budgetmonat('2026-12-18', 'Haushalt', 23, beginn), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-17', 'Haushalt', 23, beginn), '2026-11-23');
+  assert.equal(budgetmonat('2026-12-27', 'Haushalt', 23, beginn), '2026-12-23');
   assert.equal(budgetmonat('2026-12-18', 'Lebensmittel'), '2026-11-23');
 });
 
@@ -231,6 +236,19 @@ test('Monatsabschluss wird kurz vor Monatsende und danach angeboten', () => {
   assert.equal(spaeter.sockel, 250);
   d.abschluss[0].erledigt = true;
   assert.equal(abschlussFaellig(d, { ...ctx, heute: '2026-12-20' }), null);
+});
+
+test('Monatsabschluss: früh gekommenes Geld für den nächsten Monat zählt nicht als Überschuss', () => {
+  const d = { einstellungen: { sockel: 250, planStart: '2026-11-23' },
+    abschluss: [{ monat: '2026-11-23', bis: '2026-12-22', erledigt: false }],
+    buchungen: [
+      { datum: '2026-12-18', betrag: 1500, kategorie: 'Übergangsgeld', bm: '2026-12-23', zaehlt: 'Ja' },
+      { datum: '2026-12-18', betrag: -40, kategorie: 'Lebensmittel', bm: '2026-11-23', zaehlt: 'Ja' },
+      { datum: '2026-12-19', betrag: -20, kategorie: 'Bargeld', bm: '2026-12-23', zaehlt: 'Nein' }] };
+  const a = abschlussFaellig(d, { heute: '2026-12-20', monatStart: '2026-11-23', monatEnde: '2026-12-22', kontostand: 1700 });
+  assert.equal(a.vorab, 1500);
+  const l = termineBauen({ kz: { geldeingang: { t: '2026-12-23', w: 1500 } }, heute: '2026-12-20', monatEnde: '2026-12-22', vorabEingang: d.buchungen[0] });
+  assert.match(l.find((x) => x.datum === '2026-12-23').text, /schon seit 18\.12\. da/);
 });
 
 test('Termine: nur zukünftige, sortiert', () => {

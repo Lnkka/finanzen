@@ -16,10 +16,17 @@ export const plusMonate = (iso, n) => { const [y, m, d] = iso.split('-').map(Num
 export const wochentag = (iso) => new Date(utc(iso)).getUTCDay(); // 0 = Sonntag
 
 /** Erster Tag des Budgetmonats (gleiche Regel wie Tabelle und Server). */
-export function budgetmonat(iso, kategorie, S = 23) {
+export const FRUEH = 8; // so viele Tage vor dem Stichtag zählt das Übergangsgeld schon zum neuen Budgetmonat
+/**
+ * Kennung des Budgetmonats (sein Stichtag). „beginn“ ist der Tag, an dem der Monat „kennung“ wirklich
+ * begonnen hat, weil das Geld früher kam: ab dann zählt alles schon zu ihm.
+ */
+export function budgetmonat(iso, kategorie, S = 23, beginn = null) {
   let [y, m, d] = iso.split('-').map(Number);
-  if (!(d >= S || (kategorie === 'Übergangsgeld' && d >= S - 5))) { m -= 1; if (m < 1) { m = 12; y -= 1; } }
-  return `${y}-${pad(m)}-${pad(S)}`;
+  if (!(d >= S || (kategorie === 'Übergangsgeld' && d >= S - FRUEH))) { m -= 1; if (m < 1) { m = 12; y -= 1; } }
+  const nominal = `${y}-${pad(m)}-${pad(S)}`;
+  if (beginn && beginn.kennung > nominal && iso >= beginn.tag) return beginn.kennung;
+  return nominal;
 }
 
 // ---------------------------------------------------------------- Formate
@@ -247,7 +254,10 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const monatEnde = t('monat_ende') || plusTage(plusMonate(monatStart, 1), -1);
   const planAktiv = t('plan_aktiv') === 'ja';
   const tageRest = Math.max(0, tageZwischen(heute, monatEnde) + 1);
-  const tageGesamt = tageZwischen(monatStart, monatEnde) + 1;
+  // Kam das Geld früher, hat der Monat schon vor seinem Stichtag begonnen
+  const monatBeginn = t('monat_beginn') && t('monat_beginn') < monatStart ? t('monat_beginn') : monatStart;
+  const beginn = { kennung: monatStart, tag: monatBeginn };
+  const tageGesamt = tageZwischen(monatBeginn, monatEnde) + 1;
 
   // eigene, noch nicht bestätigte Einträge schon einrechnen
   const katListe = (d.kategorien || []).map((k) => ({ ...k, ist: zahlOder0(k.ist), plan_budget: zahlOder0(k.plan_budget) }));
@@ -259,7 +269,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     const vz = e.art === 'Einnahme' ? 1 : -1;
     kontostand += vz * e.betrag;
     offene += 1;
-    if (budgetmonat(e.datum, e.kategorie, S) !== monatStart) continue;
+    if (budgetmonat(e.datum, e.kategorie, S, beginn) !== monatStart) continue;
     if (e.art === 'Einnahme') { einnahmen += e.betrag; continue; }
     const k = katListe.find((x) => x.kategorie === e.kategorie);
     if (k) k.ist = Math.round((k.ist + e.betrag) * 100) / 100;
@@ -279,7 +289,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const alltagBudget = alltagKats.reduce((s, k) => s + k.plan_budget, 0);
   const alltagIst = alltagKats.reduce((s, k) => s + k.ist, 0);
   const alltagRest = Math.round((alltagBudget - alltagIst) * 100) / 100;
-  const frei = w('frei') - ausstehend.filter((e) => e.art === 'Karte' && budgetmonat(e.datum, e.kategorie, S) === monatStart)
+  const frei = w('frei') - ausstehend.filter((e) => e.art === 'Karte' && budgetmonat(e.datum, e.kategorie, S, beginn) === monatStart)
     .reduce((s, e) => { const k = katListe.find((x) => x.kategorie === e.kategorie); return s + (k && k.topf !== 'Ja' && k.ist > k.plan_budget ? Math.min(e.betrag, k.ist - k.plan_budget) : 0); }, 0);
   const proTag = planAktiv ? (tageRest > 0 ? alltagRest / tageRest : 0) : (tageRest > 0 ? frei / tageRest : 0);
   const alltag = {
@@ -300,7 +310,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   // Buchungen: eigene ausstehende zuerst
   const ausstehendBuchungen = ausstehend.map((e) => ({
     datum: e.datum, betrag: (e.art === 'Einnahme' ? 1 : -1) * e.betrag, wer: `Handy-Eintrag (${e.art})`, zweck: e.notiz || '',
-    kategorie: e.kategorie, quelle: 'Handy', status: e.zustand === 'wartet' ? 'wartet' : 'sendet', id: e.id, bm: budgetmonat(e.datum, e.kategorie, S), zaehlt: e.art === 'Bar' ? 'Nein' : 'Ja'
+    kategorie: e.kategorie, quelle: 'Handy', status: e.zustand === 'wartet' ? 'wartet' : 'sendet', id: e.id, bm: budgetmonat(e.datum, e.kategorie, S, beginn), zaehlt: e.art === 'Bar' ? 'Nein' : 'Ja'
   }));
   const bekannt = new Set(ausstehend.map((e) => e.id));
   const buchungen = [...ausstehendBuchungen, ...(d.buchungen || []).filter((b) => !bekannt.has(b.id))]
@@ -308,7 +318,12 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
 
   const spiel = spielstand(d, heute, ausstehend);
   const hinweise = hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, planAktiv });
-  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde });
+  // Geld, das früher kam und schon zum nächsten Budgetmonat zählt (z. B. Übergangsgeld am 18. statt am 23.)
+  const vorabEingang = (d.buchungen || []).find((b) => b.bm > monatStart && b.zaehlt === 'Ja' && b.betrag > 0 && b.kategorie === 'Übergangsgeld') || null;
+  // Der feste Betrag für die Urlaubskasse in diesem Monat: solange er nicht gebucht ist, steht er oben an
+  const urlaubFest = zahlOder0(((d.urlaubsplan || []).find((r) => r.monat === monatStart) || {}).fest) || einst.urlaubGrund || 0;
+  const urlaubOffen = planAktiv ? Math.max(0, Math.round((urlaubFest - w('urlaub_ist')) * 100) / 100) : 0;
+  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde, vorabEingang, urlaubOffen });
   const abschluss = abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand });
 
   // Urlaubskasse und Prognose
@@ -325,7 +340,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   }
 
   return {
-    heute, monatStart, monatEnde, tageRest, tageGesamt, planAktiv, S,
+    heute, monatStart, monatBeginn, beginn, monatEnde, tageRest, tageGesamt, planAktiv, S,
     kontostand: Math.round(kontostand * 100) / 100, frei: Math.round(frei * 100) / 100, einnahmen, einkommen, ausgaben,
     abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
@@ -398,11 +413,14 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
   return out;
 }
 
-export function termineBauen({ kz, heute, monatEnde }) {
+export function termineBauen({ kz, heute, monatEnde, vorabEingang = null, urlaubOffen = 0 }) {
   const t = (k) => (kz[k] && kz[k].t) || '';
   const w = (k) => zahlOder0(kz[k] && kz[k].w);
   const liste = [];
-  if (t('geldeingang')) liste.push({ datum: t('geldeingang'), titel: 'Geldeingang', text: `${eur(w('geldeingang'))} erwartet`, icon: 'in', ton: 'good' });
+  if (t('geldeingang')) liste.push(vorabEingang
+    ? { datum: t('geldeingang'), titel: 'Neuer Budgetmonat', text: `${eur(vorabEingang.betrag)} sind schon seit ${datumKurz(vorabEingang.datum)} da und zählen ab jetzt`, icon: 'in', ton: 'good' }
+    : { datum: t('geldeingang'), titel: 'Geldeingang', text: `${eur(w('geldeingang'))} erwartet`, icon: 'in', ton: 'good' });
+  if (urlaubOffen > 0 && t('urlaub_ueberweisen') !== heute) liste.push({ datum: heute, titel: 'Urlaubskasse', text: `${eur0(urlaubOffen)} aufs Urlaubskonto überweisen, für diesen Monat noch offen`, icon: 'sun', ton: 'sun' });
   if (t('urlaub_ueberweisen')) liste.push({ datum: t('urlaub_ueberweisen'), titel: 'Urlaubskasse', text: `${eur0(w('urlaub_ueberweisen'))} aufs Urlaubskonto überweisen`, icon: 'sun', ton: 'sun' });
   if (t('haushalt')) liste.push({ datum: t('haushalt'), titel: 'Haushalt', text: `${eur0(w('haushalt'))} überweisen`, icon: 'home', ton: 'neutral' });
   if (t('apotheke_topf')) liste.push({ datum: t('apotheke_topf'), titel: 'Apotheke (ca.)', text: `im Topf: ${eur0(w('apotheke_topf'))}`, icon: 'plus-circle', ton: 'neutral' });
@@ -419,13 +437,16 @@ export function abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand }
   const liste = d.abschluss || [];
   const planStart = (d.einstellungen && d.einstellungen.planStart) || '';
   const sockel = (d.einstellungen && d.einstellungen.sockel) || 0;
+  // Was auf dem Konto schon zu späteren Budgetmonaten gehört, darf beim Abschluss nicht als Überschuss zählen
+  const vorab = (monat) => Math.round((d.buchungen || []).filter((b) => b.bm > monat && b.zaehlt === 'Ja' && typeof b.betrag === 'number')
+    .reduce((s, b) => s + b.betrag, 0) * 100) / 100;
   const vorher = liste.find((a) => a.bis === plusTage(monatStart, -1));
   if (vorher && !vorher.erledigt && vorher.monat >= planStart && tageZwischen(vorher.bis, heute) <= 20) {
-    return { ...vorher, sockel, vorschlag: kontostand, spaet: true };
+    return { ...vorher, sockel, vorschlag: kontostand, vorab: vorab(vorher.monat), spaet: true, frueh: heute <= vorher.bis };
   }
   const aktuell = liste.find((a) => a.monat === monatStart);
   if (aktuell && !aktuell.erledigt && aktuell.monat >= planStart && tageZwischen(heute, monatEnde) <= 2) {
-    return { ...aktuell, sockel, vorschlag: kontostand, spaet: false };
+    return { ...aktuell, sockel, vorschlag: kontostand, vorab: vorab(aktuell.monat), spaet: false };
   }
   return null;
 }

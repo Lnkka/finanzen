@@ -60,7 +60,7 @@ export function Seitenkopf({ titel, unter, zurueck, rechts }) {
 }
 
 export function monatsZeitraum(m) {
-  return `${datumKurz(m.monatStart)} bis ${datumKurz(m.monatEnde)} · ${monatName(m.monatEnde)}`;
+  return `${datumKurz(m.monatBeginn || m.monatStart)} bis ${datumKurz(m.monatEnde)} · ${monatName(m.monatEnde)}`;
 }
 
 /** App-Zeichen: Verlaufslinie nach oben und eine Sonne für die Urlaubskasse. */

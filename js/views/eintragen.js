@@ -107,7 +107,7 @@ export function EintragBlatt({ m, vorgabe = {} }) {
     </div>
 
     <div class="blatt-fuss">
-      ${art === 'Karte' && kategorie && betrag !== null && m.planAktiv && budgetmonat(tag, kategorie, m.S) === m.monatStart
+      ${art === 'Karte' && kategorie && betrag !== null && m.planAktiv && budgetmonat(tag, kategorie, m.S, m.beginn) === m.monatStart
         ? html`<${WirkungZeile} m=${m} kategorie=${kategorie} betrag=${betrag} />` : null}
       <button class="btn primaer gross breit" onClick=${speichern}>
         <${Icon} name="check" size=${20} />Speichern<span class="punkte-marke">+10</span>

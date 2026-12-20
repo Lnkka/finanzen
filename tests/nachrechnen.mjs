@@ -26,7 +26,13 @@ export function nachrechnen(tab, heute) {
   const bankKonto = zahl(E[7][1]);
   const planStart = iso(E[10][1]);
   const ziel = zahl(E[8][1]);
-  const bm = bmStart(heute, S);
+  // Wie Einstellungen!B7: Kam das Übergangsgeld für den nächsten Monat schon, hat er begonnen
+  let bm = bmStart(heute, S);
+  {
+    const naechster = plusMonat(bm, 1);
+    const B = tab.getSheetByName('Buchungen').z.slice(1);
+    if (B.some((z) => z[4] === 'Übergangsgeld' && iso(z[7]) === naechster && iso(z[0]) <= heute && zahl(z[1]) > 0)) bm = naechster;
+  }
   const bis = plusMonat(bm, 1);
   const ende = new Date(Date.parse(bis) - 86400000).toISOString().slice(0, 10);
   const plan = bm >= planStart;
@@ -72,7 +78,7 @@ export function nachrechnen(tab, heute) {
   const ergebnis = r2(einnahmen - ausgaben - prio.Sparen);
   const frei = r2(Math.max(einnahmen, einnahmenPlan) - zeilen.reduce((s, z) => s + z.verplant, 0));
   const variabelRest = r2(zeilen.reduce((s, z) => s + z.restVar, 0));
-  const tageRest = Math.max(0, Math.min(tageZw(bm, ende) + 1, tageZw(heute, ende) + 1));
+  const tageRest = Math.max(0, tageZw(heute, ende) + 1);
   const kontoBank = r2(startKonto + buch.filter((b) => b.quelle === 'Bank' && b.datum > startDatum).reduce((s, b) => s + b.betrag, 0));
   const kontostand = r2(kontoBank + buch.filter((b) => b.status === 'offen').reduce((s, b) => s + b.betrag, 0));
   const abgleichText = Math.abs(kontoBank - bankKonto) < 0.01 ? 'stimmt mit der Bank überein' : 'Differenz zur Bank: ' + (kontoBank - bankKonto).toFixed(2) + ' €';
@@ -125,6 +131,10 @@ export function nachrechnen(tab, heute) {
   setzeKz('prio_wunsch', prio.Wunsch);
   setzeKz('prio_sparen', prio.Sparen);
   setzeKz('heute', undefined, heute);
+  {
+    const tage = tab.getSheetByName('Buchungen').z.slice(1).filter((z) => z[4] === 'Übergangsgeld' && iso(z[7]) === bm && zahl(z[1]) > 0).map((z) => iso(z[0])).sort();
+    setzeKz('monat_beginn', undefined, tage.length && tage[0] < bm ? tage[0] : bm);
+  }
 
   // Export: Kategorien (E:N)
   const gezeigt = zeilen.filter((z) => z.sort !== null).sort((a, b) => a.sort - b.sort);

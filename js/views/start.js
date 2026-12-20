@@ -97,15 +97,17 @@ function AbschlussKarte({ m }) {
   const [text, setText] = useState(veraltet ? '' : String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ','));
   const [laeuft, setLaeuft] = useState(false);
   const wert = zahlAusEingabe(text);
-  const extra = wert === null ? 0 : Math.max(0, Math.round((wert - a.sockel) * 100) / 100);
+  const vorab = a.vorab || 0;
+  const bereinigt = wert === null ? null : Math.round((wert - vorab) * 100) / 100;
+  const extra = bereinigt === null ? 0 : Math.max(0, Math.round((bereinigt - a.sockel) * 100) / 100);
   const speichern = async () => {
     if (wert === null) return;
     setLaeuft(true);
-    try { await abschliessen(a.monat, wert); } catch (e) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
+    try { await abschliessen(a.monat, bereinigt); } catch (e) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
   };
   return html`<section class="karte abschluss-karte">
     <div class="karten-kopf"><${Icon} name="calendar" /><h2>Monatsabschluss ${monatName(a.bis)}</h2></div>
-    <p class="leise-text">${a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}Prüfe deinen Kontostand. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.</p>
+    <p class="leise-text">${a.frueh ? `Dein Geld ist am ${datumKurz(m.monatBeginn)} gekommen. Damit ist der alte Budgetmonat zu Ende und der neue hat begonnen. ` : a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}Trag deinen Kontostand ein. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.</p>
     ${veraltet ? html`<button class="hinweis ton-warn abschluss-erst" onClick=${() => navigiere('import')}>
       <${Icon} name="upload" size=${18} />
       <span class="hinweis-text"><b>Erst den Kontoauszug importieren.</b> Die Bankdaten reichen nur bis ${datumKurz(m.letzteBank)}, sonst fehlen im Abschluss Einnahmen und Ausgaben.</span>
@@ -118,6 +120,9 @@ function AbschlussKarte({ m }) {
       </label>
       <div class="abschluss-extra"><span>Extra in die Urlaubskasse</span><b>${eur(extra)}</b></div>
     </div>
+    ${vorab !== 0 && bereinigt !== null ? html`<p class="hinweis-klein abschluss-vorab"><${Icon} name="info" size=${16} />
+      <span>Seit dem Geldeingang ${vorab > 0 ? 'sind unterm Strich' : 'sind schon'} <b>${eur(Math.abs(vorab))}</b> ${vorab > 0 ? 'dazugekommen, die schon zum neuen Monat gehören' : 'vom neuen Monat ausgegeben'}.
+      Der alte Monat endete deshalb mit <b>${eur(bereinigt)}</b>. ${bereinigt < a.sockel ? `Das liegt unter dem Sockel von ${eur0(a.sockel)}: diesmal nichts extra überweisen.` : ''}</span></p>` : null}
     <button class="btn primaer breit" disabled=${wert === null || laeuft} onClick=${speichern}>
       <${Icon} name="check" size=${18} />${laeuft ? 'Wird gespeichert …' : 'Abschluss speichern · +100 Punkte'}
     </button>

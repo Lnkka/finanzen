@@ -1,6 +1,6 @@
 // Offline-Speicher der App. Die Version ändert sich bei jeder neuen Fassung (werkzeuge/version.mjs),
 // dann lädt der Browser alles neu und die App bietet „Neu laden“ an.
-const VERSION = 'fz-6fb34666b027';
+const VERSION = 'fz-2d6c5e5032f9';
 const DATEIEN = ['./', './index.html', './app.css', './manifest.webmanifest', './js/api.js', './js/charts.js', './js/demo.js', './js/import.js', './js/lib.js', './js/logic.js', './js/main.js', './js/store.js', './js/ui.js', './js/views/budget.js', './js/views/einrichtung.js', './js/views/eintragen.js', './js/views/feier.js', './js/views/importieren.js', './js/views/mehr.js', './js/views/start.js', './js/views/teile.js', './js/views/ziele.js', './vendor/preact-htm.js', './vendor/qrcode.js', './icons/apple-touch-icon.png', './icons/budget.svg', './icons/favicon.svg', './icons/icon-192.png', './icons/logo.svg', './icons/maskable.svg', './icons/plus.svg'];
 
 self.addEventListener('install', (e) => {

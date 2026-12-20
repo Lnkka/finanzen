@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.0.0';
+var FZ_VERSION = '1.1.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -35,6 +35,7 @@ var FZ_BLATT = {
 
 var FZ_PUNKTE = { start: 50, eintrag: 10, checkin: 5, import: 50, zuordnen: 5, abschluss: 100 };
 var FZ_MAX_BUCHUNGEN = 250;
+var FZ_FRUEH = 8; // so viele Tage vor dem Stichtag zählt das Übergangsgeld schon zum neuen Budgetmonat
 
 // ---------------------------------------------------------------------------
 // Einstieg
@@ -449,15 +450,58 @@ function stichtag_(ss) {
   return zahl_(blatt_(ss, FZ_BLATT.einstellungen).getRange(2, 2).getValue()) || 23;
 }
 
-/** Erster Tag des Budgetmonats für ein Datum (gleiche Regel wie in der Tabelle). */
-function budgetmonat_(iso, kategorie, S) {
+/**
+ * Kennung des Budgetmonats (sein Stichtag) für ein Datum.
+ * Der Monat wechselt an dem Tag, an dem das Übergangsgeld wirklich eingeht: „wechsel“ nennt je Monat
+ * diesen Tag. Spätestens am Stichtag beginnt der neue Monat in jedem Fall.
+ */
+function budgetmonat_(iso, kategorie, S, wechsel) {
   var t = iso.split('-').map(Number);
   var y = t[0], m = t[1], d = t[2];
-  if (!(d >= S || (kategorie === 'Übergangsgeld' && d >= S - 5))) {
-    m -= 1;
-    if (m < 1) { m = 12; y -= 1; }
+  if (d < S) m -= 1;
+  var nominal = monatKennung_(y, m, S);
+  if (kategorie === 'Übergangsgeld') return (d < S && d >= S - FZ_FRUEH) ? monatKennung_(y, m + 1, S) : nominal;
+  if (wechsel) {
+    var naechster = monatKennung_(y, m + 1, S);
+    if (wechsel[naechster] && iso >= wechsel[naechster]) return naechster;
   }
+  return nominal;
+}
+
+function monatKennung_(y, m, S) {
+  while (m < 1) { m += 12; y -= 1; }
+  while (m > 12) { m -= 12; y += 1; }
   return y + '-' + (m < 10 ? '0' : '') + m + '-' + (S < 10 ? '0' : '') + S;
+}
+
+/**
+ * Ordnet die Buchungen der letzten Wochen neu den Budgetmonaten zu, nachdem sich etwas geändert hat.
+ * Nötig, weil erst der Geldeingang festlegt, wann ein Monat wirklich begonnen hat.
+ */
+function monateNeuZuordnen_(ss) {
+  var tz = zeitzone_(ss);
+  var S = stichtag_(ss);
+  var roh = buchungenRoh_(ss);
+  if (!roh.werte.length) return 0;
+  var zeilen = roh.werte.map(function (z) { return { iso: z[0] instanceof Date ? iso_(z[0], tz) : '', kat: String(z[4] || ''), betrag: zahl_(z[1]), zaehlt: String(z[8] || '') }; });
+  var wechsel = {};
+  zeilen.forEach(function (z) {
+    if (!z.iso || z.kat !== 'Übergangsgeld' || z.zaehlt !== 'Ja' || !(z.betrag > 0)) return;
+    var kennung = budgetmonat_(z.iso, z.kat, S);
+    if (!wechsel[kennung] || z.iso < wechsel[kennung]) wechsel[kennung] = z.iso;
+  });
+  var heute = heute_(tz);
+  var spalte = [], anders = 0;
+  for (var i = 0; i < zeilen.length; i++) {
+    var z = zeilen[i], alt = roh.werte[i][7];
+    if (!z.iso || tageZwischen_(z.iso, heute) > 75) { spalte.push([alt]); continue; }
+    var soll = budgetmonat_(z.iso, z.kat, S, wechsel);
+    if (alt instanceof Date && iso_(alt, tz) === soll) { spalte.push([alt]); continue; }
+    spalte.push([datum_(soll, tz)]);
+    anders++;
+  }
+  if (anders) roh.sh.getRange(2, 8, spalte.length, 1).setValues(spalte);
+  return anders;
 }
 
 function kategorienMap_(ss) {
@@ -523,6 +567,7 @@ function eintragen_(e) {
     kategorie, 'Handy', bar ? 'bar' : 'offen', datum_(bm, tz), bar ? 'Nein' : 'Ja', text_(id), ''
   ]]);
   buchungenSortieren_(sh);
+  monateNeuZuordnen_(ss);
   var neu = aktivitaet_(ss, 'eintrag', FZ_PUNKTE.eintrag, kategorie + ' ' + betrag.toFixed(2), id, null);
   return { punkte: neu ? FZ_PUNKTE.eintrag : 0 };
 }
@@ -648,6 +693,7 @@ function importieren_(q) {
     }
   }
   if (neu.length) buchungenSortieren_(sh);
+  if (neu.length) monateNeuZuordnen_(ss);
 
   var regeln = regelnEinfuegen_(ss, q.regeln, katMap);
 
@@ -687,6 +733,8 @@ function zuordnen_(q) {
     var datum = wert_(werte[i][0], tz);
     sh.getRange(i + 2, 5).setValue(kategorie);
     if (datum) sh.getRange(i + 2, 8).setValue(datum_(budgetmonat_(datum, kategorie, stichtag_(ss)), tz));
+    SpreadsheetApp.flush();
+    monateNeuZuordnen_(ss);
     var regeln = 0;
     if (q.regel) regeln = regelnEinfuegen_(ss, [[q.regel, kategorie]], katMap);
     var punkte = 0;
