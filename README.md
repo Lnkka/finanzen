@@ -10,7 +10,7 @@ Google-Tabelle und kommen über ein kleines Apps-Script (`apps-script/Code.gs`) 
    `apps-script/Code.gs` ersetzen, speichern.
 2. *Bereitstellen → Neue Bereitstellung → Web-App*. Ausführen als: **Ich**. Zugriff: **Jeder**.
    Berechtigungen erlauben („Erweitert“ → „Zu … wechseln“ → „Zulassen“). Die Web-App-URL (endet auf `/exec`) kopieren.
-3. **App öffnen** (GitHub-Pages-Adresse dieses Repositorys), URL einfügen, verbinden.
+3. **App öffnen:** https://lnkka.github.io/finanzen/ – URL einfügen, verbinden.
 4. **Installieren:** PC: Installieren-Symbol in der Adresszeile von Chrome oder Edge. Android: Chrome-Menü → *App installieren*.
 5. **Weitere Geräte:** In der App *Mehr → Handy oder PC verbinden* und den QR-Code scannen.
 
@@ -23,7 +23,13 @@ Sicherheit: Nur das erste Gerät bekommt den Schlüssel. Weitere Geräte nur üb
 node werkzeuge/version.mjs
 ```
 
-Trägt die Versionsnummer und die Liste der Offline-Dateien in `sw.js` ein. Danach committen und pushen.
+Trägt die Versionsnummer und die Liste der Offline-Dateien in `sw.js` ein. Danach committen und beide Zweige hochladen:
+
+```bash
+git push origin main main:gh-pages
+```
+
+GitHub Pages liefert den Zweig `gh-pages` aus.
 Die App meldet sich auf den Geräten mit „Eine neue Version ist da“.
 
 ## Tests
