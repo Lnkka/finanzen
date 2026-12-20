@@ -72,7 +72,7 @@ export function Ziele({ m }) {
           <b>${a.name}</b><span>${a.text}</span>
           ${a.erreicht ? null : a.soll > 1 ? html`<div class="abzeichen-fortschritt"><${Balken} anteil=${a.fortschritt} ton="sun" /><small>${zahl(Math.floor(a.ist))} / ${zahl(a.soll)}</small></div>` : null}
         </div>
-        ${a.erreicht ? html`<span class="haken" aria-label="erreicht"><${Icon} name="check" size=${16} /></span>` : null}
+        ${a.erreicht ? html`<span class="haken" role="img" aria-label="erreicht"><${Icon} name="check" size=${16} /></span>` : null}
       </li>`)}</ul>
     </section>
 

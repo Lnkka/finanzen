@@ -31,7 +31,7 @@ export function VerlaufChart({ verlauf }) {
   const aktiv = wahl !== null && daten[wahl] ? wahl : daten.length - 1 - (daten[daten.length - 1].status === 'laufend' && daten.length > 1 ? 1 : 0);
   const a = daten[aktiv];
   return html`<div class="chart" ref=${ref}>
-    <svg width=${breite} height=${H} viewBox=${`0 0 ${breite} ${H}`} role="img"
+    <svg width=${breite} height=${H} viewBox=${`0 0 ${breite} ${H}`} role="group"
       aria-label=${`Säulendiagramm der letzten ${daten.length} Monate: Ausgaben nach Muss, Wichtig und Wunsch, Strich für die Einnahmen.`}>
       ${ticks.map((v) => html`<g>
         <line x1=${links} x2=${breite - rechts} y1=${y(v)} y2=${y(v)} class="gitter" />

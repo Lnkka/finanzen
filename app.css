@@ -5,7 +5,7 @@
   --text: #0f2330; --text-2: #45596a; --text-3: #5c6e7a; --eingabe-bg: #ffffff;
   --brand: #0e7490; --brand-ende: #0b7f74; --brand-text: #0b6077; --brand-hell: #e1f3f8;
   --sun: #f59e0b; --sun-2: #fbbf24; --sun-hell: #fef3d7; --sun-text: #8a5100;
-  --good: #15803d; --good-hell: #e2f4e8; --warn: #b45309; --warn-f: #f59e0b; --warn-hell: #fdf1dd; --bad: #c62828; --bad-hell: #fdecec;
+  --good: #126c34; --good-hell: #e2f4e8; --warn: #b45309; --warn-f: #f59e0b; --warn-hell: #fdf1dd; --bad: #c62828; --bad-hell: #fdecec;
   --muss: #3b63d4; --wichtig: #0f9f8f; --wunsch: #d33c8f; --sparen: #e59a0b; --pruefen: #8b97a3; --einnahme: #16a34a; --neutral: #94a3b8; --uebrig: #d3dde3;
   --held-a: #0a4a5c; --held-b: #0e7490; --held-c: #0b7f74;
   --schatten: 0 1px 2px rgba(15, 35, 48, .05), 0 6px 20px -8px rgba(15, 35, 48, .12);
@@ -743,3 +743,8 @@ svg [class*="f-"] { fill: var(--f); }
 
 .start-huelle { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 1; }
 .start-huelle svg { width: 72px; height: 72px; animation: einblenden .4s ease-out; filter: drop-shadow(0 10px 22px rgba(14, 116, 144, .35)); }
+
+/* Tippflächen: am Touch-Gerät mindestens 44 px hoch */
+@media (pointer: coarse) {
+  body .chip, body .text-knopf, body .btn.klein, body .segment-knopf, body .segment.klein .segment-knopf, body input[type="date"] { min-height: 44px; }
+}

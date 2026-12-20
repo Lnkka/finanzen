@@ -46,7 +46,7 @@ export function BuchungsListe({ liste, m }) {
     if (g && g.datum === b.datum) g.liste.push(b); else gruppen.push({ datum: b.datum, liste: [b] });
   }
   return html`<div class="buchungsliste">${gruppen.map((g) => html`<section class="tag-gruppe">
-    <h3 class="tag-titel"><span>${tagLabel(g.datum, m.heute)}</span><span class="tag-summe">${eur(g.liste.filter((b) => b.status !== 'zusammengeführt').reduce((s, b) => s + b.betrag, 0))}</span></h3>
+    <h2 class="tag-titel"><span>${tagLabel(g.datum, m.heute)}</span><span class="tag-summe">${eur(g.liste.filter((b) => b.status !== 'zusammengeführt').reduce((s, b) => s + b.betrag, 0))}</span></h2>
     <ul class="liste">${g.liste.map((b) => html`<${BuchungZeile} b=${b} m=${m} />`)}</ul>
   </section>`)}</div>`;
 }
