@@ -92,7 +92,9 @@ function Mission({ m }) {
 
 function AbschlussKarte({ m }) {
   const a = m.abschluss;
-  const [text, setText] = useState(String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ','));
+  // Sind die Bankdaten alt, stimmt der errechnete Kontostand nicht mehr: dann nichts vorschlagen
+  const veraltet = !!m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10;
+  const [text, setText] = useState(veraltet ? '' : String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ','));
   const [laeuft, setLaeuft] = useState(false);
   const wert = zahlAusEingabe(text);
   const extra = wert === null ? 0 : Math.max(0, Math.round((wert - a.sockel) * 100) / 100);
@@ -104,10 +106,15 @@ function AbschlussKarte({ m }) {
   return html`<section class="karte abschluss-karte">
     <div class="karten-kopf"><${Icon} name="calendar" /><h2>Monatsabschluss ${monatName(a.bis)}</h2></div>
     <p class="leise-text">${a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}Prüfe deinen Kontostand. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.</p>
+    ${veraltet ? html`<button class="hinweis ton-warn abschluss-erst" onClick=${() => navigiere('import')}>
+      <${Icon} name="upload" size=${18} />
+      <span class="hinweis-text"><b>Erst den Kontoauszug importieren.</b> Die Bankdaten reichen nur bis ${datumKurz(m.letzteBank)}, sonst fehlen im Abschluss Einnahmen und Ausgaben.</span>
+      <${Icon} name="chevron" size=${16} />
+    </button>` : null}
     <div class="abschluss-zeile">
       <label class="feld">
         <span>Kontostand laut Bank-App</span>
-        <input class="eingabe" inputmode="decimal" id="abschluss-kontostand" value=${text} onInput=${(e) => setText(e.target.value)} />
+        <input class="eingabe" inputmode="decimal" id="abschluss-kontostand" placeholder="z. B. 312,40" value=${text} onInput=${(e) => setText(e.target.value)} />
       </label>
       <div class="abschluss-extra"><span>Extra in die Urlaubskasse</span><b>${eur(extra)}</b></div>
     </div>

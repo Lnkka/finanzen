@@ -103,8 +103,14 @@ export function PlanChart({ plan, ziel, stand, monatStart, urlaubIst = 0 }) {
       ${ziel > 0 && ziel <= yMax ? html`<g>
         <line x1=${links} x2=${breite - rechts} y1=${y(ziel)} y2=${y(ziel)} class="ziel-linie" />
         <text x=${breite - rechts - 2} y=${y(ziel) - 6} text-anchor="end" class="achse stark">Ziel ${eur0(ziel)}</text></g>` : null}
-      ${stufen.map((r) => html`<g><circle cx=${x(r.i)} cy=${y(r.wert)} r="4.5" class="plan-punkt" />
-        <text x=${x(r.i)} y=${y(r.wert) - 10} text-anchor="middle" class="achse stark">+${eur0(r.fest - reihen[r.i - 1].fest)}</text></g>`)}
+      ${stufen.map((r, k) => {
+        // Liegen zwei Stufen dicht beieinander, weicht die erste nach links oben aus und die zweite nach rechts unten
+        const eng = (a, b) => a && b && Math.abs(x(a.i) - x(b.i)) < 56;
+        const nachEng = eng(r, stufen[k + 1]), vorEng = eng(r, stufen[k - 1]);
+        const tx = x(r.i) + (vorEng ? 9 : nachEng ? -7 : 0), ty = y(r.wert) + (vorEng ? 17 : -10);
+        return html`<g><circle cx=${x(r.i)} cy=${y(r.wert)} r="4.5" class="plan-punkt" />
+        <text x=${tx} y=${ty} text-anchor=${vorEng ? 'start' : nachEng ? 'end' : 'middle'} class="achse stark">+${eur0(r.fest - reihen[r.i - 1].fest)}</text></g>`;
+      })}
       ${zielX >= 0 ? html`<circle cx=${x(zielX)} cy=${y(reihen[zielX].wert)} r="6" class="ziel-punkt" />` : null}
       ${reihen.map((r, i) => (i % labelJedes === 0 ? html`<text x=${x(i)} y=${H - 6} text-anchor=${i === 0 ? 'start' : 'middle'} class="achse">${monatKurz(r.monat)}</text>` : null))}
     </svg>
