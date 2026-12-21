@@ -130,6 +130,7 @@ function rechne() {
     verlauf: [...s.verlauf, laufend], urlaubsplan, toepfe: [{ topf: 'Apotheke', monatlich: 30, eingezahlt: 90, ausgegeben: 41.5, stand: 48.5 }],
     raten: s.raten, eingabe: s.kats.filter((k) => k.reihenfolge !== null).map((k) => ({ kategorie: k.name, typ: k.typ, reihenfolge: k.reihenfolge })).sort((a, b) => a.reihenfolge - b.reihenfolge),
     typen: Object.fromEntries(s.kats.map((k) => [k.name, k.typ]).concat([['Umbuchung (ignorieren)', 'Ignorieren']])),
+    katListe: s.kats.map((k) => ({ name: k.name, typ: k.typ, topf: k.topf === 'Ja', budget: k.budget, formular: k.reihenfolge !== null, fest: false, hinweis: k.hinweis || '' })),
     buchungen: sortiert.slice(0, 250), unbekannt: sortiert.filter((b) => b.kategorie === 'Unbekannt'),
     zaehler: { buchungen: s.buchungen.length, eintraege: s.buchungen.filter((b) => b.quelle === 'Handy').length, gespart: urlaub },
     abschluss, aktivitaet: s.aktivitaet,
@@ -168,6 +169,21 @@ export async function demoAnfrage(aktion, q = {}) {
       return ok({ geloescht: true });
     }
     case 'checkin': return ok({ punkte: aktiv('checkin', 5, 'checkin-' + q.datum, q.datum) });
+    case 'kategorie': {
+      const budget = Math.round(Number(q.budget) * 100) / 100;
+      if (!['Einnahme', 'Muss', 'Wichtig', 'Wunsch'].includes(q.typ) || !(budget >= 0)) throw fehler('eingabe', 'Ungültige Angaben.');
+      const naechste = (typ) => Math.max(typ === 'Einnahme' ? 29 : 0, ...s.kats.filter((k) => k.reihenfolge !== null && (typ === 'Einnahme') === (k.reihenfolge >= 30)).map((k) => k.reihenfolge)) + 1;
+      if (!q.alt) {
+        const name = String(q.name || '').trim();
+        if (s.kats.some((k) => k.name.toLowerCase() === name.toLowerCase())) throw fehler('eingabe', `Die Kategorie „${name}“ gibt es schon.`);
+        s.kats.splice(s.kats.length - 2, 0, { name, typ: q.typ, topf: 'Nein', budget, reihenfolge: q.formular ? naechste(q.typ) : null, hinweis: q.hinweis || '' });
+        return ok({ neu: true, name });
+      }
+      const k = s.kats.find((x) => x.name === q.alt);
+      if (!k) throw fehler('eingabe', 'Die Kategorie gibt es nicht mehr.');
+      Object.assign(k, { typ: q.typ, budget, hinweis: q.hinweis || '', reihenfolge: q.formular ? (k.reihenfolge !== null ? k.reihenfolge : naechste(q.typ)) : null });
+      return ok({ neu: false, name: k.name });
+    }
     case 'importBasis':
       return { ok: true, demo: true, basis: { ids: s.buchungen.map((b) => b.id), offen: s.buchungen.filter((b) => b.status === 'offen').map((b) => ({ id: b.id, datum: b.datum, betrag: b.betrag, kategorie: b.kategorie, zweck: b.zweck })),
         regeln: s.regeln, kategorien: s.kats.map((k) => k.name), stichtag: S, heute: heuteIso() } };

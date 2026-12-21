@@ -8,6 +8,7 @@ import {
 } from '../logic.js';
 import { stichwort } from '../import.js';
 import { BuchungsListe, PRIO_KLASSE, typVon } from './teile.js';
+import { NeueKategorie, katAenderbar } from './kategorien.js';
 
 const ARTEN = [
   { id: 'Karte', icon: 'card', text: 'Karte' },
@@ -78,6 +79,9 @@ export function EintragBlatt({ m, vorgabe = {} }) {
           ${k.rest !== null && art === 'Karte' ? html`<span class=${'kat-chip-rest' + (k.rest < 0 ? ' neg' : '')}>${k.rest < 0 ? `${eur0(-k.rest)} drüber` : `noch ${eur0(k.rest)}`}</span>`
             : k.topf && art === 'Karte' ? html`<span class="kat-chip-rest">Topf</span>` : null}
         </button>`)}
+        ${kategorie && !liste.some((k) => k.name === kategorie) ? html`<button role="radio" aria-checked="true" class="kat-chip an">
+          <span class=${'kat-chip-punkt f-' + (PRIO_KLASSE[(m.typen || {})[kategorie]] || 'neutral')} aria-hidden="true"></span><span class="kat-chip-name">${kategorie}</span></button>` : null}
+        <${NeueKategorie} m=${m} nur=${art === 'Einnahme' ? 'Einnahme' : 'Ausgabe'} waehle=${wahlKategorie} key=${art} />
       </div>
       ${fehltKategorie ? html`<p class="feld-fehler" role="alert">Bitte eine Kategorie antippen.</p>` : null}
     </div>
@@ -213,7 +217,9 @@ export function KategorieAuswahl({ m, betrag, aktuell, gesperrt, waehle }) {
     <p class="gruppe-name"><span class=${'punkt f-' + (PRIO_KLASSE[g.typ] || 'neutral')}></span>${g.name}</p>
     <div class="kat-chips klein">${g.namen.map((n) => html`<button class=${'kat-chip' + (n === aktuell ? ' an' : '')} disabled=${gesperrt}
       aria-pressed=${n === aktuell} onClick=${() => waehle(n)}><span class="kat-chip-name">${n}</span></button>`)}</div>
-  </div>`)}</div>`;
+  </div>`)}
+    <div class="kat-chips klein"><${NeueKategorie} m=${m} nur=${betrag > 0 ? 'Einnahme' : 'Ausgabe'} waehle=${waehle} gesperrt=${gesperrt} /></div>
+  </div>`;
 }
 
 // ------------------------------------------------------------------ Kategorie ansehen
@@ -222,7 +228,9 @@ export function KategorieBlatt({ m, name }) {
   const k = m.kategorien.find((x) => x.kategorie === name);
   const diesen = m.buchungen.filter((b) => b.kategorie === name && b.bm === m.monatStart);
   const verlauf = useMemo(() => kategorieVerlauf(m, name), [m, name]);
-  if (!k) return html`<${Leer} icon="grid" titel=${name} text="Für diese Kategorie gibt es diesen Monat keine Zahlen." />`;
+  const aendern = katAenderbar(m, name) ? html`<button class="btn leise breit" onClick=${() => oeffne({ art: 'katAendern', name })}>
+    <${Icon} name="pen" size=${18} />Budget und Einstellungen ändern</button>` : null;
+  if (!k) return html`<${Leer} icon="grid" titel=${name} text="Für diese Kategorie gibt es diesen Monat keine Zahlen.">${aendern}</${Leer}>`;
   const topf = k.topf === 'Ja';
   const t = topf ? m.toepfe.find((x) => x.topf === name) : null;
   const maxV = Math.max(1, ...verlauf.map((v) => v.summe), k.plan_budget);
@@ -247,6 +255,7 @@ export function KategorieBlatt({ m, name }) {
     </section>` : null}
     <p class="abschnitt-titel">Buchungen in diesem Monat</p>
     ${diesen.length ? html`<${BuchungsListe} liste=${diesen} m=${m} />` : html`<p class="leise-text">Noch keine.</p>`}
+    ${aendern}
   </div>`;
 }
 

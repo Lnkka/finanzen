@@ -290,6 +290,18 @@ export const zielSetzen = mitToast(async (betrag) => {
   await aktion('ziel', { betrag });
   toast({ text: `Neues Urlaubsziel: ${eur(betrag)}`, dauer: 3500 });
 });
+export const kategorieSpeichern = mitToast(async (d) => {
+  let info;
+  try { info = await aktion('kategorie', d); } catch (e) {
+    if (e instanceof ServerFehler && e.code === 'aktion') {
+      throw new ServerFehler('aktion', 'Dafür braucht diese Tabelle das neue Server-Skript (Version 1.3). Bitte erst das Skript in der Tabelle austauschen.');
+    }
+    throw e;
+  }
+  vibriere(12);
+  toast({ text: info.neu ? `Kategorie „${info.name}“ angelegt.` : `„${info.name}“ gespeichert.`, dauer: 3500 });
+  return info;
+});
 export const importBasis = mitToast(async () => aktion('importBasis', {}));
 export const importieren = mitToast(async (daten) => {
   const info = await aktion('importieren', daten);

@@ -12,6 +12,7 @@ import { Budget } from './views/budget.js';
 import { Ziele } from './views/ziele.js';
 import { Mehr, Buchungen, Verlauf, GeraetBlatt, InstallierenBlatt, HilfeBlatt } from './views/mehr.js';
 import { EintragBlatt, BuchungBlatt, KategorieBlatt, ZuordnenBlatt, ZielBlatt, KaufCheckBlatt } from './views/eintragen.js';
+import { KategorienBlatt, KatNeuBlatt, KatAendernBlatt } from './views/kategorien.js';
 import { Import } from './views/importieren.js';
 import { Einrichtung, VerbindenFormular } from './views/einrichtung.js';
 import { Feier } from './views/feier.js';
@@ -123,6 +124,9 @@ function Overlay({ o, m }) {
     case 'buchung': return blatt('Buchung', html`<${BuchungBlatt} m=${m} id=${o.id} />`);
     case 'kategorie': return blatt(o.name, html`<${KategorieBlatt} m=${m} name=${o.name} />`);
     case 'zuordnen': return blatt('Zuordnen', html`<${ZuordnenBlatt} m=${m} />`);
+    case 'kategorien': return blatt('Kategorien', html`<${KategorienBlatt} m=${m} />`);
+    case 'katNeu': return blatt('Neue Kategorie', html`<${KatNeuBlatt} m=${m} />`);
+    case 'katAendern': return blatt(o.name, html`<${KatAendernBlatt} m=${m} name=${o.name} />`);
     case 'ziel': return blatt('Urlaubsziel', html`<${ZielBlatt} m=${m} />`);
     case 'kaufcheck': return blatt('Kauf-Check', html`<${KaufCheckBlatt} m=${m} />`);
     case 'geraet': return blatt('Gerät verbinden', html`<${GeraetBlatt} />`);

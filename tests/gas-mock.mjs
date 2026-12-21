@@ -79,6 +79,7 @@ class Bereich {
     return out;
   }
   getValue() { return this.getValues()[0][0]; }
+  getFormulas() { return this.getValues().map((z) => z.map((v) => (v && typeof v === 'object' && v.formel ? v.formel : ''))); }
   setValues(werte) {
     if (werte.length !== this.nr || werte.some((z) => z.length !== this.nc)) throw new Error(`setValues: Größe passt nicht (${werte.length}x${werte[0] && werte[0].length} statt ${this.nr}x${this.nc})`);
     werte.forEach((z, i) => z.forEach((v, j) => this.sh.setze(this.r + i, this.c + j, eingabe(v))));

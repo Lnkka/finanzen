@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.2.0';
+var FZ_VERSION = '1.3.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -121,6 +121,8 @@ function verarbeite_(q) {
       return mitSperre_(function () { var info = abschluss_(q); return erfolg_(info); });
     case 'ziel':
       return mitSperre_(function () { var info = ziel_(q); return erfolg_(info); });
+    case 'kategorie':
+      return mitSperre_(function () { var info = kategorie_(q); return erfolg_(info); });
     default:
       return fehler_('aktion', 'Unbekannte Aktion: ' + aktion);
   }
@@ -289,6 +291,7 @@ function daten_() {
     raten: block_(ex, 0, 7, 30, 36, tz).filter(function (z) { return z.rate; }),
     eingabe: block_(ex, 0, 40, 45, 48, tz).filter(function (z) { return z.kategorie; }),
     typen: kategorienMap_(ss),
+    katListe: katListe_(ss),
     buchungen: buch.liste,
     unbekannt: buch.unbekannt,
     zaehler: buch.zaehler,
@@ -793,4 +796,98 @@ function ziel_(q) {
   if (!isFinite(betrag) || betrag < 50 || betrag > 100000) wirf_('eingabe', 'Das Urlaubsziel muss zwischen 50 und 100.000 € liegen.');
   blatt_(ss, FZ_BLATT.einstellungen).getRange(9, 2).setValue(Math.round(betrag));
   return {};
+}
+
+// ---------------------------------------------------------------------------
+// Kategorien anlegen und ändern
+// ---------------------------------------------------------------------------
+
+var FZ_KAT_TYPEN = ['Einnahme', 'Muss', 'Wichtig', 'Wunsch'];
+var FZ_KAT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} &\/.,()+'-]{1,39}$/u;
+
+/** Alle Kategorien aus dem Blatt Kategorien, mit dem Hinweis, ob das Budget aus einer Formel kommt. */
+function katListe_(ss) {
+  var sh = blatt_(ss, FZ_BLATT.kategorien);
+  var werte = sh.getRange(2, 1, 50, 6).getValues();
+  var formeln = sh.getRange(2, 4, 50, 1).getFormulas();
+  var liste = [];
+  for (var i = 0; i < werte.length; i++) {
+    var z = werte[i];
+    var name = String(z[0] || '').trim();
+    if (!name) continue;
+    liste.push({
+      name: name,
+      typ: String(z[1] || '').trim(),
+      topf: String(z[2] || '').trim() === 'Ja',
+      budget: zahl_(z[3]) || 0,
+      formular: z[4] !== '' && z[4] !== null,
+      fest: !!formeln[i][0],
+      hinweis: String(z[5] || '').trim()
+    });
+  }
+  return liste;
+}
+
+/**
+ * Legt eine Kategorie an (ohne q.alt) oder ändert Typ, Budget, Hinweis und das Angebot im Eintragen-Formular
+ * einer bestehenden (q.alt = ihr Name). Namen werden nie geändert, damit alte Buchungen ihre Zuordnung behalten.
+ */
+function kategorie_(q) {
+  var ss = tabelle_();
+  var sh = blatt_(ss, FZ_BLATT.kategorien);
+  var werte = sh.getRange(2, 1, 50, 6).getValues();
+  var formeln = sh.getRange(2, 4, 50, 1).getFormulas();
+  var klein = function (s) { return String(s || '').trim().toLowerCase(); };
+  var zeileVon = function (n) {
+    for (var i = 0; i < werte.length; i++) if (klein(werte[i][0]) === klein(n)) return i;
+    return -1;
+  };
+  var typ = String(q.typ || '');
+  if (FZ_KAT_TYPEN.indexOf(typ) < 0) wirf_('eingabe', 'Der Typ muss Einnahme, Muss, Wichtig oder Wunsch sein.');
+  var budget = Number(q.budget);
+  if (!isFinite(budget) || budget < 0 || budget > 100000) wirf_('eingabe', 'Das Budget muss zwischen 0 und 100.000 € liegen.');
+  budget = rund_(budget);
+  var hinweis = pruefeText_(q.hinweis, 80, 'Der Hinweis');
+  var formular = q.formular === true;
+  // Neue Einträge im Formular: Einnahmen ab 30, Ausgaben davor, jeweils hinten an
+  var reihenfolge = function (t) {
+    var einnahme = t === 'Einnahme', max = einnahme ? 29 : 0;
+    for (var i = 0; i < werte.length; i++) {
+      var r = zahl_(werte[i][4]);
+      if (r === null || werte[i][4] === '') continue;
+      if (einnahme ? r >= 30 : r < 30) max = Math.max(max, r);
+    }
+    return einnahme ? max + 1 : Math.min(29, max + 1);
+  };
+
+  var alt = pruefeText_(q.alt, 40, 'Die Kategorie');
+  if (!alt) {
+    var name = pruefeText_(q.name, 40, 'Der Name');
+    if (!FZ_KAT_NAME.test(name)) wirf_('eingabe', 'Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Leerzeichen und & / . , ( ) + \' -');
+    if (zeileVon(name) >= 0) wirf_('eingabe', 'Die Kategorie „' + name + '“ gibt es schon.');
+    var frei = -1;
+    for (var i = 0; i < werte.length; i++) if (String(werte[i][0] || '').trim() === '') { frei = i; break; }
+    if (frei < 0) wirf_('eingabe', 'Im Blatt Kategorien ist kein Platz mehr. Es passen höchstens 50 Kategorien hinein.');
+    var zeile = frei + 2;
+    sh.getRange(zeile, 1, 1, 6).setValues([[text_(name), typ, 'Nein', budget, formular ? reihenfolge(typ) : '', text_(hinweis)]]);
+    if (zeile > 2) sh.getRange(zeile - 1, 1, 1, 6).copyFormatToRange(sh, 1, 6, zeile, zeile);
+    return { neu: true, name: name };
+  }
+
+  var j = zeileVon(alt);
+  if (j < 0) wirf_('eingabe', 'Die Kategorie „' + alt + '“ gibt es nicht mehr.');
+  var war = String(werte[j][1] || '').trim();
+  if (FZ_KAT_TYPEN.indexOf(war) < 0) wirf_('eingabe', 'Diese Kategorie gehört zu den festen Kategorien der App und lässt sich nicht ändern.');
+  if ((war === 'Einnahme') !== (typ === 'Einnahme')) wirf_('eingabe', 'Aus einer Einnahme wird keine Ausgabe und umgekehrt. Leg dafür eine neue Kategorie an.');
+  var z = j + 2;
+  if (formeln[j][0]) {
+    if (Math.abs(budget - (zahl_(werte[j][3]) || 0)) > 0.005) wirf_('eingabe', 'Das Budget dieser Kategorie kommt aus einer Formel, zum Beispiel aus dem Blatt Raten. Ändere es dort.');
+  } else {
+    sh.getRange(z, 4).setValue(budget);
+  }
+  sh.getRange(z, 2).setValue(typ);
+  if (!formular) sh.getRange(z, 5).setValue('');
+  else if (werte[j][4] === '' || werte[j][4] === null) sh.getRange(z, 5).setValue(reihenfolge(typ));
+  if (q.hinweis !== undefined) sh.getRange(z, 6).setValue(text_(hinweis));
+  return { neu: false, name: String(werte[j][0]).trim() };
 }

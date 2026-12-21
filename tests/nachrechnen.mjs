@@ -165,6 +165,16 @@ export function nachrechnen(tab, heute) {
     }
   }
 
+  // Export: Kategorien fürs Formular (AT:AV), sortiert nach Reihenfolge
+  const formular = kats.filter((k) => k.reihenfolge !== '' && k.reihenfolge !== null && k.reihenfolge !== undefined)
+    .sort((a, b) => zahl(a.reihenfolge) - zahl(b.reihenfolge));
+  for (let r = 1; r < 41; r++) {
+    while (ex.z.length <= r) ex.z.push([]);
+    const k = formular[r - 1];
+    const werte = k ? [k.name, k.typ, zahl(k.reihenfolge)] : ['', '', ''];
+    werte.forEach((v, j) => { while (ex.z[r].length <= 45 + j) ex.z[r].push(''); ex.z[r][45 + j] = v; });
+  }
+
   // Export: Töpfe (Z30:AD33)
   for (let i = 0; i < 3; i++) {
     const t = toepfe[3 + i];

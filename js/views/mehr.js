@@ -40,6 +40,7 @@ export function Mehr({ m }) {
         <h2 class="karten-titel">Pflegen</h2>
         <ul>
           <${Eintrag} icon="upload" titel="Kontoauszug importieren" text="CSV-Export der Bank, etwa einmal im Monat" onClick=${() => navigiere('import')} />
+          <${Eintrag} icon="grid" titel="Kategorien und Budgets" text="Neue Kategorie anlegen, Budgets ändern" onClick=${() => oeffne('kategorien')} />
           ${m.hatUrlaub ? html`<${Eintrag} icon="target" titel="Urlaubsziel ändern" text=${`Aktuell ${eur0(m.urlaub.ziel)}`} onClick=${() => oeffne('ziel')} />` : null}
           ${m.tabelleUrl ? html`<${Eintrag} icon="table" titel="Tabelle öffnen" text="Budgets, Kategorien, Regeln und Raten bearbeiten" href=${m.tabelleUrl} />` : null}
         </ul>

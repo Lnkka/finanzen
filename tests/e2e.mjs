@@ -294,6 +294,56 @@ test('Zweites Gerät über den Einrichtungslink verbinden', async () => {
   await ctx2.close();
 });
 
+test('Kategorien: anlegen, ändern und direkt beim Eintragen anlegen', async () => {
+  await feiernWeg();
+  const kat = async (n) => (await blatt('Kategorien')).find((z) => z[0] === n);
+  // Über Mehr → Kategorien und Budgets
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await page.click('text=Kategorien und Budgets');
+  await page.waitForSelector('.kategorien-blatt');
+  await page.click('.kategorien-blatt .btn.primaer');
+  await page.waitForSelector('.kat-formular');
+  // Ohne Angaben: Fehler, nichts gespeichert
+  await page.click('.kat-formular .blatt-fuss .btn.primaer');
+  assert.match(await page.textContent('.kat-formular'), /Bitte einen Namen eingeben/);
+  await page.fill('.kat-formular input[maxlength="40"]', 'Lebensmittel');
+  assert.match(await page.textContent('.kat-formular'), /gibt es schon/);
+  await page.fill('.kat-formular input[maxlength="40"]', 'Kino & Konzerte');
+  await page.click('.typ-knopf:has-text("Wunsch")');
+  await page.fill('.kat-formular .eingabe-euro input', '25');
+  assert.match(await page.textContent('.kat-formular .wirkung'), /Puffer im Plan danach/);
+  await page.click('.kat-formular .blatt-fuss .btn.primaer');
+  await toastMit(/Kino & Konzerte“ angelegt/);
+  await bis(async () => { const z = await kat('Kino & Konzerte'); return z && z[1] === 'Wunsch' && Number(z[3]) === 25; });
+  // Im Budget sichtbar, über die Kategorie ändern
+  await page.evaluate(() => { location.hash = 'budget'; });
+  await page.click('.kat-liste >> text=Kino & Konzerte');
+  await page.click('text=Budget und Einstellungen ändern');
+  await page.waitForSelector('.kat-formular');
+  assert.equal(await page.locator('.kat-formular input[maxlength="40"]').count(), 0, 'Name ist beim Ändern fest');
+  await page.fill('.kat-formular .eingabe-euro input', '30');
+  await page.click('.typ-knopf:has-text("Wichtig")');
+  await page.click('.kat-formular .blatt-fuss .btn.primaer');
+  await toastMit(/gespeichert/);
+  await bis(async () => { const z = await kat('Kino & Konzerte'); return z && z[1] === 'Wichtig' && Number(z[3]) === 30; });
+  // Beim Eintragen eine neue Kategorie anlegen und gleich nutzen
+  await page.evaluate(() => { location.hash = 'start'; });
+  await page.waitForSelector('.held');
+  await page.keyboard.press('n');
+  await page.waitForSelector('.blatt .betrag-eingabe');
+  await page.fill('.blatt .betrag-eingabe', '4,44');
+  await page.click('.kat-chip.neu');
+  await page.fill('.kat-formular.eingebettet input[maxlength="40"]', 'Kaffee unterwegs');
+  await page.click('.kat-formular.eingebettet .typ-knopf:has-text("Wunsch")');
+  await page.fill('.kat-formular.eingebettet .eingabe-euro input', '15');
+  await page.click('.kat-formular.eingebettet .btn.primaer');
+  await page.waitForSelector('.kat-chip.an:has-text("Kaffee unterwegs")');
+  await page.click('.blatt-fuss .btn');
+  await page.waitForSelector('.blatt', { state: 'detached' });
+  await bis(async () => (await handyZeilen(4.44)).some((r) => r[4] === 'Kaffee unterwegs'));
+  assert.ok(await kat('Kaffee unterwegs'));
+});
+
 test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder trennen', async () => {
   await page.evaluate(() => { location.hash = 'mehr'; });
   await feiernWeg();

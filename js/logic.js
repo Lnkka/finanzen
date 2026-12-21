@@ -83,6 +83,9 @@ export function gruss(jetzt = new Date()) {
 }
 
 /** "12,50", "12.5", "1.234,56", "7" → Zahl. Gibt null bei ungültiger Eingabe. */
+/** Erlaubte Namen für eigene Kategorien (wie im Server-Skript): keine Zeichen, die Tabellen-Formeln als Suchmuster lesen. */
+export const katNameOk = (s) => /^[\p{L}\p{N}][\p{L}\p{N} &\/.,()+'-]{1,39}$/u.test(String(s || ''));
+
 export function betragAusEingabe(text) {
   let s = String(text || '').replace(/[\s€]/g, '').replace(/[.,]$/, ''); // "12," beim Tippen zählt als 12
   if (!s) return null;
@@ -356,7 +359,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
     urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
     abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
-    eingabe: d.eingabe || [], typen: d.typen || {}, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
+    eingabe: d.eingabe || [], typen: d.typen || {}, katListe: d.katListe || null, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
   };
 }
 

@@ -36,6 +36,10 @@ export function Budget({ m }) {
         <ul class="kat-liste">${g.liste.map((k) => html`<${KatZeile} k=${k} />`)}</ul>
       </section>`)}
     </div>
+    <div class="budget-knoepfe">
+      <button class="btn leise" onClick=${() => oeffne({ art: 'katNeu' })}><${Icon} name="plus" size=${18} />Neue Kategorie</button>
+      <button class="btn leise" onClick=${() => oeffne('kategorien')}><${Icon} name="pen" size=${18} />Kategorien und Budgets</button>
+    </div>
     ${m.toepfe.length ? html`<section class="karte">
       <h2 class="karten-titel">Töpfe</h2>
       <p class="leise-text">Rücklagen für Kosten, die nicht jeden Monat anfallen. Jeden Monat kommt der Monatsbetrag dazu.</p>

@@ -757,3 +757,37 @@ svg [class*="f-"] { fill: var(--f); }
 .konto-knopf.an { background: var(--karte); color: var(--text); box-shadow: 0 1px 3px rgba(15, 35, 48, .14); }
 .konto-knopf:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .konto-formular { display: grid; gap: 12px; }
+
+/* Kategorien anlegen und ändern */
+.kat-formular { display: grid; gap: 14px; }
+.kat-formular.eingebettet { flex-basis: 100%; width: 100%; padding: 14px; border-radius: 14px; background: var(--karte-2); border: 1px solid var(--linie); }
+.kat-formular-titel { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 0; }
+.kat-formular-knoepfe { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.typ-wahl { display: grid; gap: 8px; }
+.typ-knopf { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; text-align: left; border-radius: 12px;
+  border: 1.5px solid var(--linie); background: var(--karte); color: var(--text); cursor: pointer; }
+.typ-knopf.an { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+.typ-knopf:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.typ-knopf .punkt { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.typ-text { display: grid; gap: 1px; }
+.typ-text small { color: var(--text-2); font-size: 13px; }
+.eingabe-euro { position: relative; }
+.eingabe-euro .eingabe { padding-right: 34px; width: 100%; }
+.eingabe-euro > span { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-weight: 650; }
+.kat-chip.neu { border-style: dashed; color: var(--brand); }
+.kat-chip.neu .ic { flex: none; }
+.budget-knoepfe { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.kategorien-blatt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.kat-gruppe-liste { min-width: 0; }
+/* Solange eine neue Kategorie eingebettet angelegt wird, gilt nur deren Knopf */
+.eintrag:has(.kat-formular.eingebettet) > .blatt-fuss { display: none; }
+.kat-gruppe-liste ul { list-style: none; margin: 6px 0 0; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--linie); }
+.kat-gruppe-liste li + li { border-top: 1px solid var(--linie); }
+.kat-zeile-knopf { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px; border: 0; background: var(--karte); color: var(--text); text-align: left; cursor: pointer; }
+.kat-zeile-knopf:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.kat-zeile-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; }
+.kat-zeile-name small { color: var(--text-3); font-weight: 500; }
+.kat-zeile-hinweis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kat-zeile-betrag { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kat-zeile-betrag small { display: block; color: var(--text-3); font-weight: 500; font-size: 12px; }
+.kat-zeile-knopf .ic { color: var(--text-3); flex: none; }
