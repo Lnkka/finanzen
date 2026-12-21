@@ -749,3 +749,11 @@ svg [class*="f-"] { fill: var(--f); }
 @media (pointer: coarse) {
   body .chip, body .text-knopf, body .btn.klein, body .segment-knopf, body .segment.klein .segment-knopf, body input[type="date"] { min-height: 44px; }
 }
+
+/* ---- Konto-Reiter (mehrere Konten) ---- */
+.konto-reiter { display: flex; gap: 4px; max-width: 1180px; margin: 0 auto 14px; padding: 4px; border-radius: 14px; background: var(--karte-2); border: 1px solid var(--linie); }
+.konto-knopf { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: none; color: var(--text-2); font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
+.konto-knopf.an { background: var(--karte); color: var(--text); box-shadow: 0 1px 3px rgba(15, 35, 48, .14); }
+.konto-knopf:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.konto-formular { display: grid; gap: 12px; }

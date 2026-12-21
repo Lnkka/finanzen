@@ -1,4 +1,4 @@
-// Kontoauszug (CSV der Commerzbank) importieren: Datei wählen, Vorschau prüfen, speichern.
+// Kontoauszug (CSV von Commerzbank oder comdirect) importieren: Datei wählen, Vorschau prüfen, speichern.
 import { html, useState, useMemo, useRef } from '../lib.js';
 import { importBasis, importieren, navigiere, oeffne } from '../store.js';
 import { Icon, Leer, konfetti } from '../ui.js';
@@ -27,7 +27,9 @@ export function Import({ m }) {
       const [text, basis] = await Promise.all([dateiText(file), importBasis()]);
       const ergebnisPlan = plan({ text, basis });
       if (ergebnisPlan.fehler) {
-        setFehler('Das ist kein CSV-Export der Commerzbank. Im Online-Banking unter „Umsätze“ den Zeitraum wählen und als CSV exportieren.');
+        setFehler(ergebnisPlan.fehler === 'nurvorgemerkt'
+          ? 'In der Datei stehen nur vorgemerkte Umsätze. Die App übernimmt Buchungen erst, wenn die Bank sie gebucht hat.'
+          : 'Das ist kein CSV-Export von Commerzbank oder comdirect. Im Online-Banking unter „Umsätze“ den Zeitraum wählen und als CSV exportieren.');
         setSchritt('start');
         return;
       }
@@ -35,6 +37,8 @@ export function Import({ m }) {
       for (const g of gruppenVon(ergebnisPlan)) startWahl[g.stichwort] = { kat: '', merken: g.stichwort.length >= 3 };
       setP(ergebnisPlan);
       setWahl(startWahl);
+      // comdirect nennt den Kontostand in der Datei: gleich übernehmen
+      if (typeof ergebnisPlan.kontostand === 'number') setKonto(ergebnisPlan.kontostand.toFixed(2).replace('.', ','));
       setSchritt('vorschau');
     } catch (e) {
       setFehler(e && e.message ? e.message : 'Die Datei ließ sich nicht lesen.');
@@ -63,7 +67,7 @@ export function Import({ m }) {
   const neuStart = () => { setP(null); setWahl({}); setKonto(''); setErgebnis(null); setFehler(''); setAlleZeigen(false); setSchritt('start'); };
 
   return html`<div class="seite import">
-    <${Seitenkopf} titel="Kontoauszug importieren" unter="CSV-Datei der Commerzbank" zurueck="mehr" />
+    <${Seitenkopf} titel="Kontoauszug importieren" unter="CSV-Datei aus dem Online-Banking" zurueck="mehr" />
 
     ${schritt === 'start' || schritt === 'lesen' ? html`
       <section class="karte">
@@ -81,7 +85,7 @@ export function Import({ m }) {
       <section class="karte">
         <h2 class="karten-titel">So bekommst du die Datei</h2>
         <ol class="schritte">
-          <li>Im Commerzbank-Online-Banking (am PC) dein Girokonto öffnen, dann <b>Umsätze</b>.</li>
+          <li>Im Online-Banking (am PC) das Konto öffnen, dann <b>Umsätze</b>.</li>
           <li>Zeitraum wählen: am besten ${letzteBank ? html`ab dem <b>${datum(letzteBank.datum)}</b> (deine letzte Bankbuchung)` : 'die letzten Wochen'}. Überschneidungen sind kein Problem, doppelte Buchungen werden erkannt.</li>
           <li><b>Exportieren → CSV</b> und die Datei hier auswählen.</li>
         </ol>
@@ -134,7 +138,8 @@ export function Import({ m }) {
             <input class="eingabe" inputmode="decimal" placeholder="z. B. 412,35" value=${konto} onInput=${(e) => setKonto(e.target.value)} aria-invalid=${kontoFalsch} />
           </label>
           ${kontoFalsch ? html`<p class="feld-fehler" role="alert">Bitte eine Zahl eingeben, z. B. 412,35 oder -20,00.</p>`
-            : html`<p class="leise-text">Damit prüft die App, ob eine Buchung fehlt.</p>`}
+            : html`<p class="leise-text">${typeof p.kontostand === 'number' ? 'Aus der Datei übernommen. ' : ''}Damit prüft die App, ob eine Buchung fehlt.</p>`}
+          ${p.vorgemerkt ? html`<p class="hinweis-klein"><${Icon} name="info" size=${16} />${p.vorgemerkt === 1 ? 'Ein vorgemerkter Umsatz wurde' : p.vorgemerkt + ' vorgemerkte Umsätze wurden'} ausgelassen. Sie kommen beim nächsten Import, wenn die Bank sie gebucht hat. Der Kontostand kann bis dahin leicht abweichen.</p>` : null}
         </section>
         ${fehler ? html`<p class="feld-fehler" role="alert">${fehler}</p>` : null}
         <div class="knopf-reihe">

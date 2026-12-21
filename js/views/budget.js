@@ -21,7 +21,7 @@ export function Budget({ m }) {
       <${Stapel} teile=${m.prioritaeten} />
       <ul class="legende">${m.prioritaeten.map((p) => html`<li>
         <span class=${'legende-punkt f-' + (p.typ === 'Übrig' ? 'uebrig' : PRIO_KLASSE[p.typ])}></span>
-        <span class="legende-name">${p.typ === 'Sparen' ? 'Urlaubskasse' : p.typ}</span>
+        <span class="legende-name">${p.typ === 'Sparen' && m.hatUrlaub ? 'Urlaubskasse' : p.typ}</span>
         <b class=${p.betrag < 0 ? 'neg' : ''}>${eur(p.betrag)}</b>
         <span class="legende-anteil">${prozent(p.anteil)}</span></li>`)}</ul>
       <p class="leise-text">Anteile am Einkommen dieses Budgetmonats. „Übrig“ ist, was von den Einnahmen noch nicht ausgegeben ist.</p>

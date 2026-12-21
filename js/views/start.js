@@ -30,7 +30,7 @@ export function Start({ m }) {
         <${Hinweise} m=${m} />
       </div>
       <div class="start-seite">
-        <${UrlaubMini} m=${m} />
+        ${m.hatUrlaub ? html`<${UrlaubMini} m=${m} />` : null}
         <${Termine} m=${m} />
         <${Zuletzt} m=${m} />
       </div>
@@ -107,7 +107,7 @@ function AbschlussKarte({ m }) {
   };
   return html`<section class="karte abschluss-karte">
     <div class="karten-kopf"><${Icon} name="calendar" /><h2>Monatsabschluss ${monatName(a.bis)}</h2></div>
-    <p class="leise-text">${a.frueh ? `Dein Geld ist am ${datumKurz(m.monatBeginn)} gekommen. Damit ist der alte Budgetmonat zu Ende und der neue hat begonnen. ` : a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}Trag deinen Kontostand ein. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.</p>
+    <p class="leise-text">${a.frueh ? `Dein Geld ist am ${datumKurz(m.monatBeginn)} gekommen. Damit ist der alte Budgetmonat zu Ende und der neue hat begonnen. ` : a.spaet ? `Der Budgetmonat ist am ${datum(a.bis)} zu Ende gegangen. ` : `Der Budgetmonat endet ${wannText(a.bis, m.heute)} (${datum(a.bis)}). `}${m.hatUrlaub ? `Trag deinen Kontostand ein. Was über dem Sockel von ${eur0(a.sockel)} liegt, kommt zusätzlich in die Urlaubskasse.` : 'Trag den Kontostand ein. Damit ist der Monat festgehalten und im Verlauf vergleichbar.'}</p>
     ${veraltet ? html`<button class="hinweis ton-warn abschluss-erst" onClick=${() => navigiere('import')}>
       <${Icon} name="upload" size=${18} />
       <span class="hinweis-text"><b>Erst den Kontoauszug importieren.</b> Die Bankdaten reichen nur bis ${datumKurz(m.letzteBank)}, sonst fehlen im Abschluss Einnahmen und Ausgaben.</span>
@@ -118,11 +118,11 @@ function AbschlussKarte({ m }) {
         <span>Kontostand laut Bank-App</span>
         <input class="eingabe" inputmode="decimal" id="abschluss-kontostand" placeholder="z. B. 312,40" value=${text} onInput=${(e) => setText(e.target.value)} />
       </label>
-      <div class="abschluss-extra"><span>Extra in die Urlaubskasse</span><b>${eur(extra)}</b></div>
+      ${m.hatUrlaub ? html`<div class="abschluss-extra"><span>Extra in die Urlaubskasse</span><b>${eur(extra)}</b></div>` : null}
     </div>
     ${vorab !== 0 && bereinigt !== null ? html`<p class="hinweis-klein abschluss-vorab"><${Icon} name="info" size=${16} />
       <span>Seit dem Geldeingang ${vorab > 0 ? 'sind unterm Strich' : 'sind schon'} <b>${eur(Math.abs(vorab))}</b> ${vorab > 0 ? 'dazugekommen, die schon zum neuen Monat gehören' : 'vom neuen Monat ausgegeben'}.
-      Der alte Monat endete deshalb mit <b>${eur(bereinigt)}</b>. ${bereinigt < a.sockel ? `Das liegt unter dem Sockel von ${eur0(a.sockel)}: diesmal nichts extra überweisen.` : ''}</span></p>` : null}
+      Der alte Monat endete deshalb mit <b>${eur(bereinigt)}</b>. ${m.hatUrlaub && bereinigt < a.sockel ? `Das liegt unter dem Sockel von ${eur0(a.sockel)}: diesmal nichts extra überweisen.` : ''}</span></p>` : null}
     <button class="btn primaer breit" disabled=${wert === null || laeuft} onClick=${speichern}>
       <${Icon} name="check" size=${18} />${laeuft ? 'Wird gespeichert …' : 'Abschluss speichern · +100 Punkte'}
     </button>

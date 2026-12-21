@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort } from '../js/import.js';
+import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText } from '../js/import.js';
 
 const KOPF = 'Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie;Sender;Empfänger;Verwendungszweck';
 const zeile = (tag, text, bet, emp = '', zweck = '') => `${tag};${tag};Lastschrift;"${text}";${bet};EUR;DE00123;Sonstiges;;${emp};${zweck}`;
@@ -95,4 +95,62 @@ test('Keine Bank-CSV wird erkannt', () => {
 test('Stichwort für Regeln', () => {
   assert.equal(stichwort('Neuer Laden GmbH 2026/11'), 'neuer laden');
   assert.equal(stichwort('REWE'), 'rewe');
+});
+
+// ---- comdirect (erfundene Datei im Format der comdirect)
+const CD = [
+  ';',
+  '"Umsätze Girokonto";"Zeitraum: 30 Tage";',
+  '"Neuer Kontostand";"1.234,56 EUR";',
+  '',
+  '"Buchungstag";"Wertstellung (Valuta)";"Vorgang";"Buchungstext";"Umsatz in EUR";',
+  '"offen";"21.12.2026";"Kartenverfügung";" Buchungstext: ALDI SUED SAGT DANKE Ref. X1Y2/1";"-12,30";',
+  '"18.12.2026";"18.12.2026";"Übertrag / Überweisung";"Auftraggeber: Erika Beispiel Buchungstext: Vereinbarung Ref. H1/2";"600,00";',
+  '"17.12.2026";"17.12.2026";"Lastschrift / Belastung";"Auftraggeber: Stadtwerke Beispielstadt Buchungstext: Abschlag Strom 12/2026 Ref. H1/3";"-1.085,50";',
+  '"16.12.2026";"16.12.2026";"Kartenverfügung";" Buchungstext: REWE SAGT DANKE 4665 Ref. K9/7";"-45,10";',
+  '"16.12.2026";"16.12.2026";"Kartenverfügung";" Buchungstext: REWE SAGT DANKE 4665 Ref. K9/7";"-45,10";',
+  '"15.12.2026";"15.12.2026";"Übertrag / Überweisung";"Empfänger: Vermieter GmbH Kto/IBAN: DE12700500000000123456 BLZ/BIC: BYLADEMMXXX Buchungstext: Miete Dezember Ref. M5/1";"-950,00";',
+  '',
+  '"Alter Kontostand";"2.772,56 EUR";',
+  ''
+].join('\r\n');
+
+test('comdirect: Name und Zweck werden aus dem Buchungstext getrennt', () => {
+  assert.deepEqual(comdirectText('Auftraggeber: Erika Beispiel Buchungstext: Vereinbarung Ref. H1/2'), { wer: 'Erika Beispiel', zweck: 'Vereinbarung' });
+  assert.deepEqual(comdirectText('Empfänger: Vermieter GmbH Kto/IBAN: DE12700500000000123456 BLZ/BIC: BYLADEMMXXX Buchungstext: Miete Dezember Ref. M5/1'), { wer: 'Vermieter GmbH', zweck: 'Miete Dezember' });
+  assert.deepEqual(comdirectText(' Buchungstext: REWE SAGT DANKE 4665 Ref. K9/7'), { wer: '', zweck: 'REWE SAGT DANKE 4665' });
+  assert.deepEqual(comdirectText('Irgendwas ohne Muster'), { wer: '', zweck: 'Irgendwas ohne Muster' });
+});
+
+test('comdirect: Import mit Kontostand, vorgemerkten Umsätzen, Regeln und doppelten Zeilen', () => {
+  const basis = { ids: [], offen: [], regeln: [['stadtwerke', 'Strom'], ['vermieter', 'Miete']] };
+  const p = plan({ text: CD, basis });
+  assert.equal(p.bank, 'comdirect');
+  assert.equal(p.kontostand, 1234.56);
+  assert.equal(p.vorgemerkt, 1, 'offener Umsatz wird ausgelassen');
+  assert.equal(p.gelesen, 5);
+  assert.equal(p.neu.length, 5);
+  const nach = (b) => p.neu.find((n) => n.betrag === b);
+  assert.equal(nach(600).wer, 'Erika Beispiel');
+  assert.equal(nach(600).zweck, 'Vereinbarung');
+  assert.equal(nach(-1085.5).kategorie, 'Strom');
+  assert.equal(nach(-950).wer, 'Vermieter GmbH');
+  assert.equal(nach(-950).kategorie, 'Miete');
+  assert.equal(nach(-950).datum, '2026-12-15');
+  // zwei gleiche Kartenzahlungen am selben Tag bleiben zwei Buchungen mit verschiedenen IDs
+  const rewe = p.neu.filter((n) => n.betrag === -45.1);
+  assert.equal(rewe.length, 2);
+  assert.notEqual(rewe[0].id, rewe[1].id);
+  assert.equal(rewe[0].wer, 'REWE SAGT DANKE 4665');
+  // zweiter Import derselben Datei: alles bekannt
+  const p2 = plan({ text: CD, basis: { ...basis, ids: p.neu.map((n) => n.id) } });
+  assert.equal(p2.neu.length, 0);
+  assert.equal(p2.doppelt, 5);
+  // Datei nur mit vorgemerkten Umsätzen
+  const nurOffen = CD.split('\r\n').filter((z) => !/^"1\d\.12\.2026"/.test(z)).join('\r\n');
+  assert.equal(plan({ text: nurOffen, basis }).fehler, 'nurvorgemerkt');
+  // Commerzbank-Datei wird weiter als solche erkannt
+  const cb = plan({ text: [KOPF, zeile('16.12.2026', 'Test GmbH Rechnung', '-5,00', 'Test GmbH', 'Rechnung')].join('\n'), basis });
+  assert.equal(cb.bank, 'commerzbank');
+  assert.equal(cb.kontostand, null);
 });

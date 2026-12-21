@@ -2,18 +2,18 @@
 import { html, render, useMemo, useEffect } from './lib.js';
 import {
   zustand, setze, useZustand, laden, aktualisierenWennAlt, abarbeiten, oeffne, schliesse, navigiere, toast, toastZu,
-  verbindungUebernehmen, wendeDesignAn, trennen
+  verbindungUebernehmen, wendeDesignAn, trennen, kontoWechseln
 } from './store.js';
 import { modell, heuteIso, eur0 } from './logic.js';
 import { Icon, Blatt, Leer } from './ui.js';
-import { Logo } from './views/teile.js';
+import { Logo, kontoName } from './views/teile.js';
 import { Start } from './views/start.js';
 import { Budget } from './views/budget.js';
 import { Ziele } from './views/ziele.js';
 import { Mehr, Buchungen, Verlauf, GeraetBlatt, InstallierenBlatt, HilfeBlatt } from './views/mehr.js';
 import { EintragBlatt, BuchungBlatt, KategorieBlatt, ZuordnenBlatt, ZielBlatt, KaufCheckBlatt } from './views/eintragen.js';
 import { Import } from './views/importieren.js';
-import { Einrichtung } from './views/einrichtung.js';
+import { Einrichtung, VerbindenFormular } from './views/einrichtung.js';
 import { Feier } from './views/feier.js';
 
 const ROUTEN = ['start', 'budget', 'ziele', 'mehr', 'buchungen', 'verlauf', 'import'];
@@ -58,6 +58,24 @@ function SyncStatus() {
   else text = z.geladenUm ? `Aktuell · ${new Date(z.geladenUm).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Bereit';
   return html`<button class=${'sync ' + ton} onClick=${() => laden()} title="Jetzt aktualisieren" aria-label=${text + '. Jetzt aktualisieren'}>
     <${Icon} name=${icon} size=${16} /><span>${text}</span></button>`;
+}
+
+/** Reiter zum Wechseln zwischen den Konten. Erscheint erst, wenn es mehr als ein Konto gibt. */
+function KontoReiter() {
+  const z = zustand;
+  if (z.konten.length < 2 || (z.verbindung && z.verbindung.demo)) return null;
+  const taste = (e, i) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const ziel = z.konten[(i + d + z.konten.length) % z.konten.length];
+    if (kontoWechseln(ziel.id)) requestAnimationFrame(() => { const el = document.querySelector('.konto-reiter [aria-selected="true"]'); if (el) el.focus(); });
+  };
+  return html`<div class="konto-reiter" role="tablist" aria-label="Konto">
+    ${z.konten.map((k, i) => html`<button role="tab" aria-selected=${k.id === z.konto} tabindex=${k.id === z.konto ? 0 : -1}
+      class=${'konto-knopf' + (k.id === z.konto ? ' an' : '')} onClick=${() => kontoWechseln(k.id)} onKeyDown=${(e) => taste(e, i)}>
+      <${Icon} name=${k.art === 'haushalt' ? 'home' : 'wallet'} size=${16} />${kontoName(k, i)}</button>`)}
+  </div>`;
 }
 
 function Toast({ t }) {
@@ -108,6 +126,7 @@ function Overlay({ o, m }) {
     case 'ziel': return blatt('Urlaubsziel', html`<${ZielBlatt} m=${m} />`);
     case 'kaufcheck': return blatt('Kauf-Check', html`<${KaufCheckBlatt} m=${m} />`);
     case 'geraet': return blatt('Gerät verbinden', html`<${GeraetBlatt} />`);
+    case 'konto': return blatt('Weiteres Konto verbinden', html`<${VerbindenFormular} weiteres=${true} />`);
     case 'installieren': return blatt('Als App installieren', html`<${InstallierenBlatt} />`);
     case 'hilfe': return blatt('Hilfe', html`<${HilfeBlatt} m=${m} />`, { breit: true });
     default: return null;
@@ -153,6 +172,7 @@ function App() {
     <a class="sprung" href="#inhalt" onClick=${(e) => { e.preventDefault(); const el = document.getElementById('inhalt'); if (el) el.focus(); }}>Zum Inhalt</a>
     <${Navigation} route=${z.route} m=${m} />
     <main id="inhalt" tabindex="-1">
+      <${KontoReiter} />
       <${Banner} />
       ${seite}
     </main>
@@ -174,7 +194,10 @@ function einrichtungslink() {
   try {
     const roh = h.slice('#verbinden='.length).replace(/-/g, '+').replace(/_/g, '/');
     const v = JSON.parse(decodeURIComponent(escape(atob(roh))));
-    if (verbindungUebernehmen(v)) toast({ text: 'Gerät verbunden. Willkommen!', dauer: 4000 });
+    const r = verbindungUebernehmen(v);
+    if (r === 'weiteres') toast({ text: 'Weiteres Konto verbunden. Du wechselst oben über die Reiter.', dauer: 5000 });
+    else if (r) toast({ text: 'Gerät verbunden. Willkommen!', dauer: 4000 });
+    else toast({ ton: 'bad', text: 'Gerade wird noch gespeichert. Bitte den QR-Code gleich noch einmal scannen.' });
   } catch (e) {
     toast({ ton: 'bad', text: 'Der Verbindungs-Code ist ungültig. Bitte den QR-Code neu scannen.' });
   }

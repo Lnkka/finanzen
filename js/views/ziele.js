@@ -11,7 +11,7 @@ export function Ziele({ m }) {
   const [punkteOffen, setPunkteOffen] = useState(false);
   const erreicht = sp.abzeichen.filter((a) => a.erreicht).length;
   return html`<div class="seite">
-    <${Seitenkopf} titel="Ziele" unter="Pflege lohnt sich: Punkte, Ränge und dein Urlaub" />
+    <${Seitenkopf} titel="Ziele" unter=${m.hatUrlaub ? "Pflege lohnt sich: Punkte, Ränge und dein Urlaub" : "Pflege lohnt sich: Punkte, Ränge und Abzeichen"} />
     <div class="raster-2">
       <section class="karte rang-karte">
         <${Zahnrad} stufe=${sp.rang.stufe} groesse=${92} />
@@ -44,7 +44,7 @@ export function Ziele({ m }) {
       </section>
     </div>
 
-    <section class="karte urlaub-karte">
+    ${m.hatUrlaub ? html`<section class="karte urlaub-karte">
       <div class="urlaub-kopf">
         <${Ring} anteil=${m.urlaub.anteil} groesse=${132} dicke=${13} ton="sun" label=${`Urlaubskasse zu ${Math.round(m.urlaub.anteil * 100)} Prozent gefüllt`}>
           <${Icon} name="suitcase" size=${26} />
@@ -62,7 +62,7 @@ export function Ziele({ m }) {
       <${PlanChart} plan=${m.urlaub.plan} ziel=${m.urlaub.ziel} stand=${m.urlaub.stand} monatStart=${m.monatStart}
         urlaubIst=${(m.kategorien.find((k) => k.typ === 'Sparen') || {}).ist || 0} />
       <p class="leise-text">Linie: Stand der Urlaubskasse, wenn du jeden Monat den festen Betrag überweist. Punkte: Eine Rate endet, ab dann geht ihr Betrag zusätzlich in die Urlaubskasse.</p>
-    </section>
+    </section>` : null}
 
     <section class="karte">
       <div class="karten-kopf zwischen"><h2 class="karten-titel">Abzeichen</h2><span class="leise-text">${erreicht} von ${sp.abzeichen.length}</span></div>
@@ -81,7 +81,7 @@ export function Ziele({ m }) {
       <ul class="raten">${m.raten.map((r) => html`<li class="rate">
         <div class="rate-kopf"><b>${r.rate}</b><span>${eur(r.betrag)} im Monat</span></div>
         ${r.ende ? html`<p class="leise-text">Noch ${r.rest_raten} ${r.rest_raten === 1 ? 'Rate' : 'Raten'} bis ca. ${datum(r.ende)} · Restschuld ca. ${eur0(r.restschuld)}</p>
-          ${r.in_urlaub === 'Ja' ? html`<${Pill} ton="sun" klein>danach +${eur0(r.betrag)} pro Monat für die Urlaubskasse</${Pill}>` : null}`
+          ${r.in_urlaub === 'Ja' && m.hatUrlaub ? html`<${Pill} ton="sun" klein>danach +${eur0(r.betrag)} pro Monat für die Urlaubskasse</${Pill}>` : null}`
           : html`<p class="leise-text">Läuft dauerhaft.</p>`}
       </li>`)}</ul>
     </section>` : null}

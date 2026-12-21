@@ -1,16 +1,31 @@
 // Zustand der App und alle Aktionen (laden, eintragen, abhaken, importieren …).
 import { useEffect, useState } from './lib.js';
-import { anfrage, lies, schreib, loesche, SCHLUESSEL, NetzFehler, ServerFehler } from './api.js';
+import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, ServerFehler } from './api.js';
 import { heuteIso, neueId, spielstand, eur } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
 
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
+// Konten: jedes Konto ist eine eigene Tabelle mit eigener Verbindung, eigenem Stand und eigener Warteschlange.
+function kontenLesen() {
+  let liste = lies(SCHLUESSEL.konten, null);
+  if (!Array.isArray(liste)) liste = lies(SCHLUESSEL.verbindung, null) ? [{ id: '', name: '' }] : [];
+  liste = liste.filter((k) => k && typeof k.id === 'string' && lies(kontoKey('verbindung', k.id), null));
+  let aktiv = lies(SCHLUESSEL.aktiv, '');
+  if (!liste.some((k) => k.id === aktiv)) aktiv = liste.length ? liste[0].id : '';
+  return { liste, aktiv };
+}
+const startKonten = kontenLesen();
+const sk = (name) => kontoKey(name, zustand.konto);
+const warteLesen = (id) => lies(kontoKey('warte', id), []).map((e) => ({ ...e, zustand: 'wartet' }));
+
 export const zustand = {
-  verbindung: lies(SCHLUESSEL.verbindung, null),
-  daten: lies(SCHLUESSEL.daten, null),
-  ausstehend: lies(SCHLUESSEL.warte, []).map((e) => ({ ...e, zustand: 'wartet' })),
+  konten: startKonten.liste,
+  konto: startKonten.aktiv,
+  verbindung: lies(kontoKey('verbindung', startKonten.aktiv), null),
+  daten: lies(kontoKey('daten', startKonten.aktiv), null),
+  ausstehend: warteLesen(startKonten.aktiv),
   laedt: false,
   geladenUm: 0,
   fehler: null,
@@ -95,27 +110,47 @@ if (typeof window !== 'undefined') {
 let frischVerbunden = false;
 let demoGefeiert = null;
 
-function datenUebernehmen(daten) {
+/** Name und Art des Kontos, wie die Tabelle sie meldet (ältere Server-Skripte melden nichts). */
+function kontoInfo(daten) {
+  const k = (daten && daten.einstellungen && daten.einstellungen.konto) || {};
+  return { name: typeof k.name === 'string' ? k.name.trim().slice(0, 30) : '', art: k.art === 'haushalt' ? 'haushalt' : 'privat' };
+}
+function kontenMerken(id, daten) {
+  const info = kontoInfo(daten);
+  const alt = zustand.konten.find((k) => k.id === id);
+  if (!alt || (alt.name === info.name && alt.art === info.art)) return;
+  const konten = zustand.konten.map((k) => (k.id === id ? { ...k, ...info } : k));
+  schreib(SCHLUESSEL.konten, konten);
+  setze({ konten });
+}
+
+function datenUebernehmen(daten, id = zustand.konto) {
   if (!daten) return;
-  if (!(zustand.verbindung && zustand.verbindung.demo)) schreib(SCHLUESSEL.daten, daten);
+  const demo = zustand.verbindung && zustand.verbindung.demo;
+  if (id !== zustand.konto) { schreib(kontoKey('daten', id), daten); return; } // Antwort für ein Konto, das nicht mehr vorn ist
+  if (!demo) { schreib(sk('daten'), daten); kontenMerken(id, daten); }
   setze({ daten, geladenUm: Date.now(), fehler: zustand.fehler && zustand.fehler.code === 'schluessel' ? null : zustand.fehler });
   pruefeFeiern();
 }
 
+let ladeNr = 0;
 export async function laden({ still = false } = {}) {
   if (!zustand.verbindung || zustand.laedt) return;
+  const nr = ++ladeNr, id = zustand.konto;
   setze({ laedt: true });
   try {
     const r = await anfrage(zustand.verbindung, 'laden');
+    if (nr !== ladeNr) { datenUebernehmen(r.daten, id); return; }
     setze({ fehler: null });
-    datenUebernehmen(r.daten);
+    datenUebernehmen(r.daten, id);
   } catch (e) {
+    if (nr !== ladeNr) return;
     if (e instanceof ServerFehler) setze({ fehler: { code: e.code || 'fehler', text: e.message } });
     else if (!still || !zustand.daten) setze({ fehler: { code: 'netz', text: fehlerText(e) } });
   } finally {
-    setze({ laedt: false, online: online() });
+    if (nr === ladeNr) setze({ laedt: false, online: online() });
   }
-  abarbeiten();
+  if (nr === ladeNr) abarbeiten();
 }
 
 export function aktualisierenWennAlt(maxAlter = 60000) {
@@ -125,7 +160,7 @@ export function aktualisierenWennAlt(maxAlter = 60000) {
 // ------------------------------------------------------------------ Einträge mit Warteschlange
 
 function speichereWarte() {
-  schreib(SCHLUESSEL.warte, zustand.ausstehend.map(({ zustand: _z, loeschen: _l, ...e }) => e));
+  schreib(sk('warte'), zustand.ausstehend.map(({ zustand: _z, loeschen: _l, ...e }) => e));
 }
 function aendereAusstehend(id, patch) {
   setze({ ausstehend: zustand.ausstehend.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
@@ -210,19 +245,24 @@ export async function loeschen(id) {
   await loeschenAufServer(id);
 }
 async function loeschenAufServer(id) {
+  unterwegs++;
   try {
     const r = await anfrage(zustand.verbindung, 'loeschen', { id });
     datenUebernehmen(r.daten);
     toast({ ton: 'info', text: r.info && r.info.geloescht ? 'Eintrag entfernt.' : 'Der Eintrag war schon weg.', dauer: 3000 });
-  } catch (err) { fehlerToast(err); }
+  } catch (err) { fehlerToast(err); } finally { unterwegs--; }
 }
 
 // ------------------------------------------------------------------ Weitere Aktionen
 
+let unterwegs = 0; // laufende Schreibvorgänge: solange bleibt das Konto vorn
 async function aktion(name, daten) {
-  const r = await anfrage(zustand.verbindung, name, daten, { zeit: 60000 });
-  if (r.daten) datenUebernehmen(r.daten);
-  return r.info || r.basis || {};
+  unterwegs++;
+  try {
+    const r = await anfrage(zustand.verbindung, name, daten, { zeit: 60000 });
+    if (r.daten) datenUebernehmen(r.daten);
+    return r.info || r.basis || {};
+  } finally { unterwegs--; }
 }
 function mitToast(fn) {
   return async (...a) => {
@@ -257,28 +297,65 @@ export const importieren = mitToast(async (daten) => {
   return info;
 });
 
-// ------------------------------------------------------------------ Verbindung
+// ------------------------------------------------------------------ Verbindung und Konten
 
-export async function verbinden(url) {
-  const r = await anfrage({ url: url.trim() }, 'verbinden', {}, { zeit: 60000 });
-  const v = { url: url.trim(), k: r.k };
-  schreib(SCHLUESSEL.verbindung, v);
-  frischVerbunden = true;
-  setze({ verbindung: v, fehler: null });
-  datenUebernehmen(r.daten);
+const neueKontoId = () => 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+const istDemo = () => !!(zustand.verbindung && zustand.verbindung.demo);
+const gleicheAdresse = (a, b) => String(a || '').trim() === String(b || '').trim();
+function kontoMitAdresse(url) {
+  return zustand.konten.find((k) => gleicheAdresse((lies(kontoKey('verbindung', k.id), {}) || {}).url, url)) || null;
+}
+/** Legt ein Konto an (oder aktualisiert seinen Schlüssel) und holt es nach vorn. */
+function kontoAnlegen(v, daten) {
+  const vorhanden = kontoMitAdresse(v.url);
+  const erstes = !zustand.konten.length;
+  const id = vorhanden ? vorhanden.id : (erstes ? '' : neueKontoId());
+  schreib(kontoKey('verbindung', id), v);
+  const konten = vorhanden ? zustand.konten : [...zustand.konten, { id, name: '', art: 'privat' }];
+  schreib(SCHLUESSEL.konten, konten);
+  schreib(SCHLUESSEL.aktiv, id);
+  if (daten) schreib(kontoKey('daten', id), daten); else if (!vorhanden) loesche(kontoKey('daten', id));
+  ladeNr++;
+  frischVerbunden = !vorhanden;
+  setze({ konten, konto: id, verbindung: v, daten: daten || (vorhanden ? lies(kontoKey('daten', id), null) : null), ausstehend: warteLesen(id),
+    fehler: null, laedt: false, geladenUm: 0, feiern: [] });
+  if (daten) { kontenMerken(id, daten); pruefeFeiern(); }
+  return { id, neu: !vorhanden, erstes };
 }
 
-/** Verbindung aus einem Einrichtungslink (QR-Code) übernehmen. */
+/** Erste Verbindung oder ein weiteres Konto: Adresse der Web-App eingeben. */
+export async function verbinden(url) {
+  const u = url.trim();
+  if (!istDemo() && kontoMitAdresse(u)) throw new ServerFehler('doppelt', 'Dieses Konto ist auf diesem Gerät schon verbunden.');
+  const r = await anfrage({ url: u }, 'verbinden', {}, { zeit: 60000 });
+  return kontoAnlegen({ url: u, k: r.k }, r.daten);
+}
+
+/** Verbindung aus einem Einrichtungslink (QR-Code) übernehmen. Eine andere Tabelle kommt als weiteres Konto dazu. */
 export function verbindungUebernehmen(v) {
   if (!v || !v.u || !v.k) return false;
   const neu = { url: v.u, k: v.k };
-  const alt = zustand.verbindung;
-  if (alt && alt.url === neu.url && alt.k === neu.k) return true;
-  schreib(SCHLUESSEL.verbindung, neu);
-  loesche(SCHLUESSEL.daten);
-  frischVerbunden = !alt;
-  setze({ verbindung: neu, daten: null, fehler: null });
+  const vorhanden = istDemo() ? null : kontoMitAdresse(neu.url);
+  if (vorhanden && vorhanden.id === zustand.konto && zustand.verbindung && zustand.verbindung.k === neu.k) return 'bekannt';
+  if (schreibtGerade()) return false;
+  const r = kontoAnlegen(neu, null);
   laden();
+  return r.erstes ? 'erstes' : (r.neu ? 'weiteres' : 'bekannt');
+}
+
+const schreibtGerade = () => unterwegs > 0 || arbeitet || zustand.ausstehend.some((e) => e.zustand === 'sendet');
+
+/** Wechselt das Konto. Läuft gerade ein Speichervorgang, bleibt das Konto vorn, bis er fertig ist. */
+export function kontoWechseln(id) {
+  if (id === zustand.konto || !zustand.konten.some((k) => k.id === id)) return false;
+  if (schreibtGerade()) { toast({ ton: 'info', text: 'Einen Moment, es wird noch gespeichert.', dauer: 3000 }); return false; }
+  const v = lies(kontoKey('verbindung', id), null);
+  if (!v) return false;
+  schreib(SCHLUESSEL.aktiv, id);
+  ladeNr++;
+  frischVerbunden = false;
+  setze({ konto: id, verbindung: v, daten: lies(kontoKey('daten', id), null), ausstehend: warteLesen(id), fehler: null, laedt: false, geladenUm: 0, feiern: [], overlay: null, toast: null });
+  laden({ still: !!zustand.daten });
   return true;
 }
 
@@ -290,11 +367,21 @@ export function demoStarten() {
   laden();
 }
 
+/** Trennt das Konto, das gerade vorn ist. Gibt es weitere, wird das nächste angezeigt. */
 export function trennen() {
-  for (const k of [SCHLUESSEL.verbindung, SCHLUESSEL.daten, SCHLUESSEL.warte, SCHLUESSEL.gefeiert]) loesche(k);
+  const id = zustand.konto;
+  ladeNr++;
+  if (!istDemo()) for (const k of ['verbindung', 'daten', 'warte', 'gefeiert']) loesche(kontoKey(k, id));
   demoZuruecksetzen();
-  setze({ verbindung: null, daten: null, ausstehend: [], fehler: null, feiern: [], overlay: null, toast: null });
+  const konten = istDemo() ? zustand.konten : zustand.konten.filter((k) => k.id !== id);
+  if (konten.length) schreib(SCHLUESSEL.konten, konten); else { loesche(SCHLUESSEL.konten); loesche(SCHLUESSEL.aktiv); }
+  const naechstes = konten.length ? konten[0].id : '';
+  if (konten.length) schreib(SCHLUESSEL.aktiv, naechstes);
+  const v = konten.length ? lies(kontoKey('verbindung', naechstes), null) : null;
+  setze({ konten, konto: naechstes, verbindung: v, daten: v ? lies(kontoKey('daten', naechstes), null) : null, ausstehend: v ? warteLesen(naechstes) : [],
+    fehler: null, laedt: false, geladenUm: 0, feiern: [], overlay: null, toast: null });
   navigiere('start');
+  if (v) laden({ still: !!zustand.daten });
 }
 
 // ------------------------------------------------------------------ Belohnungen feiern
@@ -305,7 +392,7 @@ function pruefeFeiern() {
   const demo = zustand.verbindung && zustand.verbindung.demo;
   const sp = spielstand(d, heuteIso(), zustand.ausstehend);
   const erreicht = sp.abzeichen.filter((a) => a.erreicht).map((a) => a.id);
-  let g = demo ? demoGefeiert : lies(SCHLUESSEL.gefeiert, null);
+  let g = demo ? demoGefeiert : lies(sk('gefeiert'), null);
   const neu = [];
   if (!g) {
     g = { ids: erreicht.filter((id) => !(frischVerbunden && id === 'start')), rang: sp.rang.stufe };
@@ -317,7 +404,7 @@ function pruefeFeiern() {
   const liste = neu.map((id) => ({ art: 'abzeichen', ...sp.abzeichen.find((a) => a.id === id) }));
   if (sp.rang.stufe > g.rang) liste.push({ art: 'rang', stufe: sp.rang.stufe, name: sp.rang.name });
   const gespeichert = { ids: [...new Set([...g.ids, ...neu])], rang: Math.max(g.rang, sp.rang.stufe) };
-  if (demo) demoGefeiert = gespeichert; else schreib(SCHLUESSEL.gefeiert, gespeichert);
+  if (demo) demoGefeiert = gespeichert; else schreib(sk('gefeiert'), gespeichert);
   if (liste.length) {
     setze({ feiern: [...zustand.feiern, ...liste] });
     konfetti(liste.some((x) => x.art === 'rang') ? 1.3 : 1);

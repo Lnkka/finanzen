@@ -1,4 +1,4 @@
-// Import des Commerzbank-Kontoauszugs (CSV): reine Rechenlogik, ohne Bildschirm und ohne Server.
+// Import von Kontoauszügen (CSV von Commerzbank und comdirect): reine Rechenlogik, ohne Bildschirm und ohne Server.
 // Die Buchungs-ID (MD5) muss exakt so gebildet werden wie bisher, sonst würden alte Buchungen doppelt importiert.
 
 export function md5(text) {
@@ -98,15 +98,38 @@ export const stichwort = (wer) => String(wer || '').toLowerCase().replace(/[0-9/
  * Plant den Import. basis kommt vom Server (importBasis): { ids, offen, regeln }.
  * Ergebnis: { neu: [...], doppelt, zusammen: [handyIds], gelesen } oder { fehler: 'keinecsv' }.
  */
+/**
+ * comdirect schreibt alles in ein Feld: „Auftraggeber: X Buchungstext: Y Ref. Z“ oder
+ * „Empfänger: X Kto/IBAN: … BLZ/BIC: … Buchungstext: Y Ref. Z“. Zerlegt das in Name und Zweck.
+ */
+export function comdirectText(roh) {
+  let s = String(roh || '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s*Ref\.\s*\S+\s*$/i, '');
+  let wer = '', zweck = s;
+  const m = /^(?:Auftraggeber|Empfänger|Empfaenger|Zahlungspflichtiger):\s*(.*?)\s*(?:(?:Kto\/IBAN|IBAN|BLZ\/BIC|BIC):.*?)?(?:Buchungstext:\s*(.*))?$/i.exec(s);
+  if (m) { wer = (m[1] || '').trim(); zweck = (m[2] || '').trim(); }
+  else zweck = s.replace(/^Buchungstext:\s*/i, '').trim();
+  return { wer, zweck };
+}
+
 export function plan({ text, basis }) {
   const rows = csv(String(text).replace(/^\uFEFF/, ''), ';');
   let h = -1;
-  for (let i = 0; i < Math.min(rows.length, 10); i++) if (rows[i].map((x) => x.trim()).includes('Buchungstag')) { h = i; break; }
+  for (let i = 0; i < Math.min(rows.length, 25); i++) if (rows[i].map((x) => x.trim()).includes('Buchungstag')) { h = i; break; }
   if (h < 0) return { fehler: 'keinecsv' };
   const kopf = rows[h].map((x) => x.trim());
   const ix = (n) => kopf.indexOf(n);
-  const iTag = ix('Buchungstag'), iBet = ix('Betrag'), iText = ix('Buchungstext'), iEmp = ix('Empfänger'), iSen = ix('Sender'), iZw = ix('Verwendungszweck');
+  const comdirect = ix('Umsatz in EUR') >= 0;
+  const iTag = ix('Buchungstag'), iBet = comdirect ? ix('Umsatz in EUR') : ix('Betrag'), iText = ix('Buchungstext'),
+    iEmp = ix('Empfänger'), iSen = ix('Sender'), iZw = ix('Verwendungszweck'), iVorgang = ix('Vorgang');
   if (iTag < 0 || iBet < 0 || iText < 0) return { fehler: 'keinecsv' };
+  // comdirect nennt den Kontostand über der Tabelle („Neuer Kontostand“; „1.234,56 EUR“)
+  let kontostand = null, vorgemerkt = 0;
+  if (comdirect) {
+    for (let i = 0; i < h; i++) {
+      if (/^Neuer Kontostand/i.test(String(rows[i][0] || '').trim())) kontostand = betrag(String(rows[i][1] || '').replace(/EUR/i, ''));
+    }
+  }
   const regelListe = (basis.regeln || []).map((r) => [String(r[0] || '').trim().toLowerCase(), String(r[1] || '').trim()]).filter((r) => r[0] && r[1]);
   const ids = new Set(basis.ids || []);
   const offen = (basis.offen || []).filter((b) => b.datum && typeof b.betrag === 'number');
@@ -115,6 +138,8 @@ export function plan({ text, basis }) {
   for (let j = h + 1; j < rows.length; j++) {
     const r = rows[j];
     const d = datum(r[iTag]), b = betrag(r[iBet]);
+    // Vorgemerkte Umsätze („offen“) haben noch kein Buchungsdatum: erst importieren, wenn sie gebucht sind
+    if (comdirect && !d && b !== null && /^offen$/i.test(String(r[iTag] || '').trim())) { vorgemerkt++; continue; }
     if (!d || b === null) continue;
     gelesen++;
     const roh = String(r[iText] || '').replace(/\s+/g, ' ').trim();
@@ -124,8 +149,15 @@ export function plan({ text, basis }) {
     if (ids.has(id)) { doppelt++; continue; }
     ids.add(id);
     const txt = bereinigen(roh);
-    const wer = String((iEmp >= 0 && r[iEmp]) || (iSen >= 0 && r[iSen]) || txt.slice(0, 40)).trim();
-    let zweck = iZw >= 0 ? String(r[iZw] || '').trim() : '';
+    let wer, zweck;
+    if (comdirect) {
+      const c = comdirectText(roh);
+      zweck = bereinigen(c.zweck);
+      wer = c.wer || zweck.slice(0, 40) || String((iVorgang >= 0 && r[iVorgang]) || '').trim();
+    } else {
+      wer = String((iEmp >= 0 && r[iEmp]) || (iSen >= 0 && r[iSen]) || txt.slice(0, 40)).trim();
+      zweck = iZw >= 0 ? String(r[iZw] || '').trim() : '';
+    }
     let kat = kategorieFuer(regelListe, wer, zweck, txt);
     let ausHandy = false;
     for (const e of offen) {
@@ -142,9 +174,9 @@ export function plan({ text, basis }) {
     }
     neu.push({ datum: d, betrag: b, wer, zweck, kategorie: kat, id, text: txt, unbekannt: kat === 'Unbekannt', stichwort: stichwort(wer), ausHandy });
   }
-  if (gelesen === 0) return { fehler: 'keinecsv' };
+  if (gelesen === 0) return { fehler: vorgemerkt ? 'nurvorgemerkt' : 'keinecsv' };
   neu.sort((x, y) => (x.datum < y.datum ? 1 : x.datum > y.datum ? -1 : 0));
-  return { neu, doppelt, zusammen, gelesen };
+  return { neu, doppelt, zusammen, gelesen, bank: comdirect ? 'comdirect' : 'commerzbank', kontostand, vorgemerkt };
 }
 
 /** Unbekannte Empfänger, zusammengefasst nach Stichwort. */

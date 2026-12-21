@@ -4,7 +4,7 @@ import { zustand, navigiere, oeffne, designSetzen, trennen, laden, toast } from 
 import { Icon, Leer, Pill } from '../ui.js';
 import { VerlaufChart } from '../charts.js';
 import { eur, eur0, datum, bmName, bmZeitraum, PUNKTE_INFO } from '../logic.js';
-import { Seitenkopf, BuchungsListe } from './teile.js';
+import { Seitenkopf, BuchungsListe, kontoName } from './teile.js';
 
 export const VERSION = '1.0.0';
 
@@ -39,8 +39,8 @@ export function Mehr({ m }) {
       <section class="karte menue">
         <h2 class="karten-titel">Pflegen</h2>
         <ul>
-          <${Eintrag} icon="upload" titel="Kontoauszug importieren" text="CSV der Commerzbank, etwa einmal im Monat" onClick=${() => navigiere('import')} />
-          <${Eintrag} icon="target" titel="Urlaubsziel ändern" text=${`Aktuell ${eur0(m.urlaub.ziel)}`} onClick=${() => oeffne('ziel')} />
+          <${Eintrag} icon="upload" titel="Kontoauszug importieren" text="CSV-Export der Bank, etwa einmal im Monat" onClick=${() => navigiere('import')} />
+          ${m.hatUrlaub ? html`<${Eintrag} icon="target" titel="Urlaubsziel ändern" text=${`Aktuell ${eur0(m.urlaub.ziel)}`} onClick=${() => oeffne('ziel')} />` : null}
           ${m.tabelleUrl ? html`<${Eintrag} icon="table" titel="Tabelle öffnen" text="Budgets, Kategorien, Regeln und Raten bearbeiten" href=${m.tabelleUrl} />` : null}
         </ul>
       </section>
@@ -48,6 +48,7 @@ export function Mehr({ m }) {
         <h2 class="karten-titel">App</h2>
         <ul>
           ${!demo ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text="Handy oder PC per QR-Code dazunehmen" onClick=${() => oeffne('geraet')} />` : null}
+          ${!demo ? html`<${Eintrag} icon="plus" titel="Weiteres Konto verbinden" text="Zum Beispiel das Haushaltskonto, als eigener Reiter" onClick=${() => oeffne('konto')} />` : null}
           ${!installiert ? html`<${Eintrag} icon="install" titel="Als App installieren" text="Eigenes Symbol, startet ohne Browserleiste" onClick=${() => oeffne('installieren')} />` : null}
           <${Eintrag} icon="refresh" titel="Jetzt aktualisieren" text=${m.stand ? `Stand: ${datum(m.stand.slice(0, 10))}, ${m.stand.slice(11, 16)} Uhr` : ''} onClick=${() => laden()} />
           <${Eintrag} icon="help" titel="Hilfe" text="Punkte, Budgetmonat, Import, Datenschutz" onClick=${() => oeffne('hilfe')} />
@@ -76,11 +77,13 @@ function Verbindung({ demo }) {
     return html`<p class="leise-text">Du siehst Beispieldaten. Nichts davon wird gespeichert.</p>
       <button class="btn primaer breit" onClick=${trennen}><${Icon} name="link" size=${18} />Mit meiner Tabelle verbinden</button>`;
   }
-  return html`<p class="leise-text">Dieses Gerät ist mit deiner Google-Tabelle verbunden. Deine Daten liegen nur dort und als Zwischenspeicher auf diesem Gerät.</p>
-    ${frage ? html`<div class="frage-zeile" role="alert"><span>Wirklich trennen? Danach musst du das Gerät neu verbinden.${zustand.ausstehend.length
+  const mehrere = zustand.konten.length > 1;
+  const name = kontoName(zustand.konten.find((k) => k.id === zustand.konto), zustand.konten.findIndex((k) => k.id === zustand.konto));
+  return html`<p class="leise-text">${mehrere ? html`Dieses Gerät ist mit ${zustand.konten.length} Konten verbunden. Vorn ist gerade <b>${name}</b>.` : 'Dieses Gerät ist mit deiner Google-Tabelle verbunden.'} Die Daten liegen nur in der Tabelle und als Zwischenspeicher auf diesem Gerät.</p>
+    ${frage ? html`<div class="frage-zeile" role="alert"><span>${mehrere ? `„${name}“ auf diesem Gerät trennen? Die anderen Konten bleiben.` : 'Wirklich trennen? Danach musst du das Gerät neu verbinden.'}${zustand.ausstehend.length
         ? html` <strong>${zustand.ausstehend.length === 1 ? 'Ein Eintrag ist' : zustand.ausstehend.length + ' Einträge sind'} noch nicht übertragen und gehen dabei verloren.</strong>` : ''}</span>
         <button class="btn gefahr" onClick=${trennen}>Trennen</button><button class="btn leise" onClick=${() => setFrage(false)}>Nein</button></div>`
-      : html`<button class="btn leise breit gefahr-text" onClick=${() => setFrage(true)}><${Icon} name="logout" size=${18} />Dieses Gerät trennen</button>`}`;
+      : html`<button class="btn leise breit gefahr-text" onClick=${() => setFrage(true)}><${Icon} name="logout" size=${18} />${mehrere ? `„${name}“ trennen` : 'Dieses Gerät trennen'}</button>`}`;
 }
 
 // ------------------------------------------------------------------ Alle Buchungen
@@ -181,12 +184,12 @@ export function GeraetBlatt() {
     return () => { aktiv = false; };
   }, [zeigen, link]);
   const kopieren = async () => {
-    try { await navigator.clipboard.writeText(link); toast({ ton: 'info', text: 'Link kopiert. Nur an dich selbst schicken.', dauer: 4000 }); }
+    try { await navigator.clipboard.writeText(link); toast({ ton: 'info', text: 'Link kopiert. Nur an Personen schicken, die dieses Konto sehen dürfen.', dauer: 4000 }); }
     catch (e) { toast({ ton: 'bad', text: 'Kopieren ging nicht. Nimm den QR-Code.' }); }
   };
   return html`<div class="geraet">
-    <p class="leise-text">Scanne den Code mit der Kamera des anderen Geräts. Die App öffnet sich dort und ist sofort mit deiner Tabelle verbunden.</p>
-    <p class="wirkung ton-warn"><${Icon} name="alert" size=${18} /><span>Der Code ist wie ein Schlüssel zu deinen Finanzen. Zeig ihn nur deinen eigenen Geräten.</span></p>
+    <p class="leise-text">Scanne den Code mit der Kamera des anderen Geräts. Die App öffnet sich dort und ist sofort mit diesem Konto verbunden. Hat das Gerät schon ein anderes Konto, kommt dieses als Reiter dazu.</p>
+    <p class="wirkung ton-warn"><${Icon} name="alert" size=${18} /><span>Der Code ist der Schlüssel zu diesem Konto. Zeig ihn nur Geräten, die dieses Konto sehen dürfen.</span></p>
     ${zeigen ? html`${svg ? html`<div class="qr" role="img" aria-label="QR-Code zum Verbinden" dangerouslySetInnerHTML=${{ __html: svg }}></div>` : html`<div class="qr"><span class="lader gross" aria-hidden="true"></span></div>`}
       <button class="btn leise breit" onClick=${kopieren}><${Icon} name="copy" size=${18} />Stattdessen Link kopieren</button>`
       : html`<button class="btn primaer gross breit" onClick=${() => setZeigen(true)}><${Icon} name="qr" size=${20} />QR-Code zeigen</button>`}
@@ -221,8 +224,8 @@ export function HilfeBlatt({ m }) {
   return html`<div class="hilfe">
     <details open><summary>Was heißt „Heute drin“?</summary>
       <p>Das Geld für den Alltag (Lebensmittel, Dampfen, Essen gehen, Shopping und alles andere, was du unterwegs einträgst), das bis zum Ende des Budgetmonats noch übrig ist, geteilt durch die restlichen Tage. Fixkosten und Töpfe sind schon abgezogen.</p></details>
-    <details><summary>Warum geht der Monat vom ${m.S}. bis zum ${m.S - 1}.?</summary>
-      <p>Weil dein Geld um den ${m.S}. kommt. So gehört jede Ausgabe zu dem Geld, von dem sie bezahlt wird. Der Monat heißt nach dem Kalendermonat, in dem er überwiegend liegt.</p></details>
+    ${m.S > 1 ? html`<details><summary>Warum geht der Monat vom ${m.S}. bis zum ${m.S - 1}.?</summary>
+      <p>Weil dein Geld um den ${m.S}. kommt. So gehört jede Ausgabe zu dem Geld, von dem sie bezahlt wird. Der Monat heißt nach dem Kalendermonat, in dem er überwiegend liegt.</p></details>` : null}
     <details><summary>Was ist der Puffer im Plan?</summary>
       <p>Was vom Einkommen übrig bleibt, wenn alle Budgets, Töpfe und die Urlaubskasse eingeplant sind. Gibst du in einer Kategorie mehr aus als geplant, schrumpft der Puffer.</p></details>
     <details><summary>Karte, Bar, Einnahme: Was ist der Unterschied?</summary>

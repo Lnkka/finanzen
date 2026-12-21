@@ -7,8 +7,12 @@ export const SCHLUESSEL = {
   warte: 'fz.warteschlange',
   gefeiert: 'fz.gefeiert',
   design: 'fz.design',
-  hinweisInstall: 'fz.installhinweis'
+  hinweisInstall: 'fz.installhinweis',
+  konten: 'fz.konten',
+  aktiv: 'fz.aktiv'
 };
+/** Speicherschlüssel je Konto. Das erste Konto (id '') nutzt die bisherigen Schlüssel. */
+export const kontoKey = (name, id) => SCHLUESSEL[name] + (id ? '.' + id : '');
 
 export function lies(key, standard) {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : standard; } catch (e) { return standard; }

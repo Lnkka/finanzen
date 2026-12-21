@@ -11,9 +11,10 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const wurzel = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const APP = 8090, APIP = 8091;
+const APP = 8090, APIP = 8091, APIP2 = 8092;
 const BASIS = `http://localhost:${APP}/finanzen-app/`;
 const API = `http://localhost:${APIP}/macros/s/TEST/exec`;
+const API2 = `http://localhost:${APIP2}/macros/s/TEST2/exec`;
 const CSV = process.env.FZ_CSV || '';
 
 let server, browser, ctx, page;
@@ -21,6 +22,7 @@ const meldungen = [];
 
 const steuer = async (q) => (await fetch(`http://localhost:${APIP}/steuer?${q}`)).json();
 const blatt = (name) => steuer('tabelle=' + encodeURIComponent(name));
+const blatt2 = async (name) => (await fetch(`http://localhost:${APIP2}/steuer?tabelle=${encodeURIComponent(name)}`)).json();
 const ohneApo = (v) => String(v == null ? '' : v).replace(/^'/, '');
 const handyZeilen = async (betrag) => (await blatt('Buchungen')).filter((r) => r[5] === 'Handy' && Math.abs(Number(r[1]) + betrag) < 0.001);
 const warte = (p = page) => p.evaluate(() => JSON.parse(localStorage.getItem('fz.warteschlange') || '[]'));
@@ -67,7 +69,7 @@ async function eintragen(betrag, chip = 0, p = page) {
 }
 
 test.before(async () => {
-  server = spawn(process.execPath, [path.join(wurzel, 'tests/dev-server.mjs'), String(APP), String(APIP)], { stdio: 'pipe' });
+  server = spawn(process.execPath, [path.join(wurzel, 'tests/dev-server.mjs'), String(APP), String(APIP), String(APIP2)], { stdio: 'pipe' });
   await bis(async () => { try { await steuer('neu=1'); return true; } catch (e) { return false; } });
   browser = await chromium.launch();
   ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
@@ -290,6 +292,82 @@ test('Zweites Gerät über den Einrichtungslink verbinden', async () => {
   await eintragen('8,88', 0, p2);
   await bis(async () => (await handyZeilen(8.88)).length === 1);
   await ctx2.close();
+});
+
+test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder trennen', async () => {
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await feiernWeg();
+  assert.equal(await page.locator('.konto-reiter').count(), 0, 'mit einem Konto gibt es keine Reiter');
+  await page.click('text=Weiteres Konto verbinden');
+  await page.fill('.blatt input[type=url]', API);
+  await page.click('.blatt button[type=submit]');
+  assert.match(await page.textContent('.blatt [role=alert]'), /schon verbunden/);
+  await page.fill('.blatt input[type=url]', API2);
+  await page.click('.blatt button[type=submit]');
+  await page.waitForSelector('.konto-reiter');
+  await feiernWeg();
+  const reiter = () => page.locator('.konto-reiter [role=tab]').allTextContents();
+  assert.deepEqual(await reiter(), ['Mein Konto', 'Haushalt']);
+  assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
+  // Haushaltskonto: keine Urlaubskasse
+  await page.evaluate(() => { location.hash = 'start'; });
+  await page.waitForSelector('.held');
+  assert.equal(await page.locator('.urlaub-mini').count(), 0);
+  // Ein Eintrag im Haushaltskonto landet nur in dessen Tabelle
+  await eintragen('6,66', 0);
+  await bis(async () => (await blatt2('Buchungen')).filter((r) => r[5] === 'Handy' && Math.abs(Number(r[1]) + 6.66) < 0.001).length === 1);
+  assert.equal((await handyZeilen(6.66)).length, 0, 'nichts in der Tabelle des ersten Kontos');
+  await feiernWeg();
+  // Wechsel zurück: Urlaubskasse ist wieder da, der Eintrag nicht
+  await bis(async () => (await page.locator('.toast').count()) === 0 || true);
+  await page.click('.konto-reiter [role=tab] >> nth=0');
+  await page.waitForSelector('.urlaub-mini');
+  assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=0', 'aria-selected'), 'true');
+  const k = await page.evaluate(() => ({ konten: JSON.parse(localStorage.getItem('fz.konten')), aktiv: JSON.parse(localStorage.getItem('fz.aktiv')) }));
+  assert.equal(k.konten.length, 2);
+  assert.equal(k.aktiv, '');
+  assert.equal(k.konten[1].art, 'haushalt');
+  // Nach einem Neustart sind beide Konten noch da, vorn bleibt das zuletzt gewählte
+  await page.click('.konto-reiter [role=tab] >> nth=1');
+  await bis(async () => (await page.locator('.urlaub-mini').count()) === 0);
+  await page.reload();
+  await page.waitForSelector('.held');
+  assert.deepEqual(await reiter(), ['Mein Konto', 'Haushalt']);
+  assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
+  assert.equal(await page.locator('.urlaub-mini').count(), 0);
+
+  // Ein anderes Gerät hat nur das erste Konto und bekommt das Haushaltskonto per Link dazu
+  const v2 = await page.evaluate((id) => JSON.parse(localStorage.getItem('fz.verbindung.' + id)), k.konten[1].id);
+  const v1 = await page.evaluate(() => JSON.parse(localStorage.getItem('fz.verbindung')));
+  const link = (v) => BASIS + '#verbinden=' + Buffer.from(JSON.stringify({ u: v.url, k: v.k })).toString('base64url');
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p3 = await ctx3.newPage();
+  beobachte(p3, 'Gerät 3');
+  await p3.goto(link(v1));
+  await p3.waitForSelector('.held');
+  await feiernWeg(p3);
+  await p3.goto(link(v2));
+  await p3.waitForSelector('.konto-reiter');
+  await toastMit(/Weiteres Konto verbunden/, p3);
+  // Der Name kommt mit dem ersten Laden aus der Tabelle
+  await bis(async () => (await p3.locator('.konto-reiter [role=tab]').allTextContents()).join('|') === 'Mein Konto|Haushalt');
+  assert.ok(!p3.url().includes('verbinden='));
+  // Derselbe Link noch einmal: kein drittes Konto
+  await p3.goto(link(v2));
+  await p3.waitForSelector('.konto-reiter');
+  assert.equal(await p3.locator('.konto-reiter [role=tab]').count(), 2);
+  await ctx3.close();
+
+  // Haushaltskonto auf diesem Gerät wieder trennen: das erste Konto bleibt
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await page.click('text=„Haushalt“ trennen');
+  await page.click('.frage-zeile .btn.gefahr');
+  await page.waitForSelector('.held');
+  assert.equal(await page.locator('.konto-reiter').count(), 0);
+  await page.waitForSelector('.urlaub-mini');
+  await feiernWeg();
+  const danach = await page.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('fz.')).sort());
+  assert.ok(danach.includes('fz.verbindung') && !danach.some((x) => /^fz\.(verbindung|daten|warteschlange|gefeiert)\.k/.test(x)), danach.join(','));
 });
 
 test('Darstellung hell, dunkel, automatisch', async () => {

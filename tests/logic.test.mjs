@@ -276,3 +276,31 @@ test('IDs für eigene Einträge', () => {
   assert.match(id, /^H-1766217600000-[0-9a-z]{5,}$/);
   assert.notEqual(neueId(), neueId());
 });
+
+test('Haushaltskonto: Kalendermonat ohne Start-Einnahme, keine Urlaubs-Abzeichen, keine Urlaubs-Termine', () => {
+  // Stichtag 1 und keine Start-Einnahme: der Budgetmonat ist der Kalendermonat
+  assert.equal(budgetmonat('2026-12-01', 'Kindergeld', 1, null, ''), '2026-12-01');
+  assert.equal(budgetmonat('2026-12-31', '', 1, null, ''), '2026-12-01');
+  assert.equal(budgetmonat('2026-11-28', 'Übergangsgeld', 1, null, ''), '2026-11-01');
+  assert.equal(bmName('2026-12-01'), 'Dezember 2026');
+  // Eine leere Kategorie darf nie als Start-Einnahme gelten
+  assert.equal(budgetmonat('2026-12-20', '', 23, null, ''), '2026-11-23');
+  // Eine andere Start-Einnahme als das Übergangsgeld
+  assert.equal(budgetmonat('2026-12-18', 'Lohn', 23, null, 'Lohn'), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-18', 'Übergangsgeld', 23, null, 'Lohn'), '2026-11-23');
+
+  const d = { heute: '2026-12-10', kz: { monat_start: { t: '2026-12-01' }, monat_ende: { t: '2026-12-31' }, plan_aktiv: { t: 'ja' } },
+    einstellungen: { stichtag: 1, konto: { name: 'Haushalt', art: 'haushalt', startEinnahme: '' } }, kategorien: [], buchungen: [], aktivitaet: [] };
+  const m = modell(d, { heute: '2026-12-10' });
+  assert.equal(m.hatUrlaub, false);
+  assert.deepEqual(m.konto, { name: 'Haushalt', art: 'haushalt' });
+  assert.equal(m.startKat, '');
+  assert.equal(m.tageRest, 22);
+  assert.ok(!m.spiel.abzeichen.some((a) => ['sparen100', 'sparen500', 'urlaub'].includes(a.id)));
+  assert.ok(m.termine.every((t) => !/Urlaub/.test(t.titel + t.text)), JSON.stringify(m.termine));
+  // Ein privates Konto ohne Angaben vom Server (älteres Skript) bleibt wie bisher
+  const alt = modell({ ...d, einstellungen: { stichtag: 23 } }, { heute: '2026-12-10' });
+  assert.equal(alt.hatUrlaub, true);
+  assert.equal(alt.startKat, 'Übergangsgeld');
+  assert.ok(alt.spiel.abzeichen.some((a) => a.id === 'urlaub'));
+});

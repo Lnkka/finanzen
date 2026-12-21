@@ -4,6 +4,13 @@ import { Icon, Pill } from '../ui.js';
 import { eur, datumKurz, tagLabel, monatName } from '../logic.js';
 import { oeffne } from '../store.js';
 
+/** Anzeigename eines Kontos: der Name aus der Tabelle, sonst ein sinnvoller Standard. */
+export function kontoName(k, i) {
+  if (k && k.name) return k.name;
+  if (k && k.art === 'haushalt') return 'Haushalt';
+  return i === 0 ? 'Mein Konto' : `Konto ${i + 1}`;
+}
+
 export const PRIO_KLASSE = { Muss: 'muss', Wichtig: 'wichtig', Wunsch: 'wunsch', Sparen: 'sparen', 'Prüfen': 'pruefen', Einnahme: 'einnahme' };
 
 export function typVon(m, kategorie) {

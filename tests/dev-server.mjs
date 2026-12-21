@@ -8,7 +8,8 @@ import { Tabelle, ladeServer, formatDate } from './gas-mock.mjs';
 import { nachrechnen } from './nachrechnen.mjs';
 
 const wurzel = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const APP = Number(process.argv[2] || 8080), API = Number(process.argv[3] || 8081);
+const APP = Number(process.argv[2] || 8080), API = Number(process.argv[3] || 8081), API2 = Number(process.argv[4] || 0);
+const app = { swZusatz: '' };
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.gs': 'text/plain; charset=utf-8' };
 
@@ -21,7 +22,7 @@ http.createServer((req, res) => {
   if (!fs.existsSync(datei)) { res.writeHead(404); return res.end('nicht gefunden'); }
   res.writeHead(200, { 'Content-Type': TYPEN[path.extname(datei)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   // Für den Update-Test: eine „neue Version“ des Service Workers ausliefern
-  if (path.basename(datei) === 'sw.js' && steuer.swZusatz) return res.end(fs.readFileSync(datei, 'utf8') + '\n// ' + steuer.swZusatz + '\n');
+  if (path.basename(datei) === 'sw.js' && app.swZusatz) return res.end(fs.readFileSync(datei, 'utf8') + '\n// ' + app.swZusatz + '\n');
   fs.createReadStream(datei).pipe(res);
 }).listen(APP, () => console.log(`App: http://localhost:${APP}/finanzen-app/`));
 
@@ -29,9 +30,14 @@ http.createServer((req, res) => {
 const ID = process.env.FZ_TABELLE_ID || 'TEST'; // beliebig: Code.gs nimmt ohne eingetragene ID die verbundene Tabelle
 const FIX = JSON.parse(fs.readFileSync(path.join(wurzel, 'tests/fixtures/tabelle.json')));
 const heute = () => formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+
+/** Ein nachgebauter Google-Server auf einem Port. anpassen(fix) darf die Tabelle vor dem Start verändern (z. B. zweites Konto). */
+function apiStarten(API, anpassen) {
 let tab, srv;
 function neuAufsetzen() {
-  tab = new Tabelle(JSON.parse(JSON.stringify(FIX)), ID);
+  const fix = JSON.parse(JSON.stringify(FIX));
+  if (anpassen) anpassen(fix);
+  tab = new Tabelle(fix, ID + (anpassen ? '2' : ''));
   nachrechnen(tab, heute());
   srv = ladeServer({ codePfad: path.join(wurzel, 'apps-script/Code.gs'), tabelle: tab, jetzt: () => Date.now(), beiFlush: () => nachrechnen(tab, heute()) });
 }
@@ -50,7 +56,7 @@ http.createServer((req, res) => {
     if (url.searchParams.has('fehler')) { steuer.fehler = url.searchParams.get('fehler'); steuer.fehlerAnzahl = Number(url.searchParams.get('fehlerAnzahl') || 1); }
     // wegNachSchreiben=1: die nächste Anfrage ausführen, aber die Antwort „verlieren“ (Verbindung bricht ab)
     if (url.searchParams.has('wegNachSchreiben')) steuer.wegNachSchreiben = Number(url.searchParams.get('wegNachSchreiben'));
-    if (url.searchParams.has('swZusatz')) steuer.swZusatz = url.searchParams.get('swZusatz');
+    if (url.searchParams.has('swZusatz')) { steuer.swZusatz = url.searchParams.get('swZusatz'); app.swZusatz = steuer.swZusatz; }
     if (url.searchParams.has('neu')) { neuAufsetzen(); steuer.log = []; }
     if (url.searchParams.has('tabelle')) {
       // Für Tests: aktuellen Stand eines Blatts als JSON
@@ -93,3 +99,16 @@ http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(405); return res.end(); }
   res.writeHead(404); res.end();
 }).listen(API, () => console.log(`API: http://localhost:${API}/macros/s/TEST/exec`));
+}
+
+apiStarten(API, null);
+// Zweites Konto für die Tests: gleiche Daten, aber als Haushaltskonto gekennzeichnet (Einstellungen Zeilen 13 bis 15)
+if (API2) {
+  apiStarten(API2, (fix) => {
+    const e = fix.Einstellungen;
+    while (e.length < 15) e.push([]);
+    e[12] = ['Name des Kontos', 'Haushalt'];
+    e[13] = ['Art des Kontos (privat oder haushalt)', 'haushalt'];
+    e[14] = ['Einnahme, mit der der Monat beginnt', ''];
+  });
+}

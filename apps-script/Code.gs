@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.1.0';
+var FZ_VERSION = '1.2.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -35,7 +35,8 @@ var FZ_BLATT = {
 
 var FZ_PUNKTE = { start: 50, eintrag: 10, checkin: 5, import: 50, zuordnen: 5, abschluss: 100 };
 var FZ_MAX_BUCHUNGEN = 250;
-var FZ_FRUEH = 8; // so viele Tage vor dem Stichtag zählt das Übergangsgeld schon zum neuen Budgetmonat
+var FZ_FRUEH = 8; // so viele Tage vor dem Stichtag zählt die Start-Einnahme schon zum neuen Budgetmonat
+var FZ_START_EINNAHME = 'Übergangsgeld'; // gilt, wenn im Blatt Einstellungen nichts anderes steht
 
 // ---------------------------------------------------------------------------
 // Einstieg
@@ -273,6 +274,7 @@ function daten_() {
   }
 
   var einst = blatt_(ss, FZ_BLATT.einstellungen).getRange(1, 1, 12, 3).getValues();
+  var konto = konto_(ss);
   var buch = buchungenLesen_(ss, tz);
 
   return {
@@ -299,7 +301,8 @@ function daten_() {
       urlaubsziel: zahl_(einst[8][1]) || 0,
       planStart: wert_(einst[10][1], tz),
       abgleichBank: zahl_(einst[7][1]),
-      abgleichDatum: wert_(einst[7][2], tz)
+      abgleichDatum: wert_(einst[7][2], tz),
+      konto: konto
     }
   };
 }
@@ -446,6 +449,23 @@ function tageZwischen_(a, b) {
   return Math.round((Date.UTC(y[0], y[1] - 1, y[2]) - Date.UTC(x[0], x[1] - 1, x[2])) / 86400000);
 }
 
+/**
+ * Angaben zum Konto aus dem Blatt Einstellungen (Zeilen 13 bis 15, jeweils Bezeichnung in A und Wert in B):
+ * Name, Art (privat oder haushalt) und die Einnahme, mit der ein neuer Budgetmonat beginnt.
+ * Fehlen die Zeilen, gilt ein privates Konto mit dem Übergangsgeld als Start-Einnahme.
+ */
+function konto_(ss) {
+  var sh = blatt_(ss, FZ_BLATT.einstellungen);
+  var z = sh.getRange(13, 1, 3, 2).getValues();
+  var hat = function (i) { return String(z[i][0] || '').trim() !== ''; };
+  var art = hat(1) ? String(z[1][1] || '').trim().toLowerCase() : 'privat';
+  return {
+    name: hat(0) ? String(z[0][1] || '').trim().slice(0, 30) : '',
+    art: art === 'haushalt' ? 'haushalt' : 'privat',
+    startEinnahme: hat(2) ? String(z[2][1] || '').trim() : FZ_START_EINNAHME
+  };
+}
+
 function stichtag_(ss) {
   return zahl_(blatt_(ss, FZ_BLATT.einstellungen).getRange(2, 2).getValue()) || 23;
 }
@@ -455,12 +475,13 @@ function stichtag_(ss) {
  * Der Monat wechselt an dem Tag, an dem das Übergangsgeld wirklich eingeht: „wechsel“ nennt je Monat
  * diesen Tag. Spätestens am Stichtag beginnt der neue Monat in jedem Fall.
  */
-function budgetmonat_(iso, kategorie, S, wechsel) {
+function budgetmonat_(iso, kategorie, S, wechsel, startKat) {
+  if (startKat === undefined) startKat = FZ_START_EINNAHME;
   var t = iso.split('-').map(Number);
   var y = t[0], m = t[1], d = t[2];
   if (d < S) m -= 1;
   var nominal = monatKennung_(y, m, S);
-  if (kategorie === 'Übergangsgeld') return (d < S && d >= S - FZ_FRUEH) ? monatKennung_(y, m + 1, S) : nominal;
+  if (startKat && kategorie === startKat) return (d < S && d >= S - FZ_FRUEH) ? monatKennung_(y, m + 1, S) : nominal;
   if (wechsel) {
     var naechster = monatKennung_(y, m + 1, S);
     if (wechsel[naechster] && iso >= wechsel[naechster]) return naechster;
@@ -481,13 +502,14 @@ function monatKennung_(y, m, S) {
 function monateNeuZuordnen_(ss) {
   var tz = zeitzone_(ss);
   var S = stichtag_(ss);
+  var startKat = konto_(ss).startEinnahme;
   var roh = buchungenRoh_(ss);
   if (!roh.werte.length) return 0;
   var zeilen = roh.werte.map(function (z) { return { iso: z[0] instanceof Date ? iso_(z[0], tz) : '', kat: String(z[4] || ''), betrag: zahl_(z[1]), zaehlt: String(z[8] || '') }; });
   var wechsel = {};
   zeilen.forEach(function (z) {
-    if (!z.iso || z.kat !== 'Übergangsgeld' || z.zaehlt !== 'Ja' || !(z.betrag > 0)) return;
-    var kennung = budgetmonat_(z.iso, z.kat, S);
+    if (!startKat || !z.iso || z.kat !== startKat || z.zaehlt !== 'Ja' || !(z.betrag > 0)) return;
+    var kennung = budgetmonat_(z.iso, z.kat, S, null, startKat);
     if (!wechsel[kennung] || z.iso < wechsel[kennung]) wechsel[kennung] = z.iso;
   });
   var heute = heute_(tz);
@@ -495,7 +517,7 @@ function monateNeuZuordnen_(ss) {
   for (var i = 0; i < zeilen.length; i++) {
     var z = zeilen[i], alt = roh.werte[i][7];
     if (!z.iso || tageZwischen_(z.iso, heute) > 75) { spalte.push([alt]); continue; }
-    var soll = budgetmonat_(z.iso, z.kat, S, wechsel);
+    var soll = budgetmonat_(z.iso, z.kat, S, wechsel, startKat);
     if (alt instanceof Date && iso_(alt, tz) === soll) { spalte.push([alt]); continue; }
     spalte.push([datum_(soll, tz)]);
     anders++;
@@ -561,7 +583,7 @@ function eintragen_(e) {
   if (idSpalte_(sh).indexOf(id) >= 0) return { doppelt: true };
 
   var bar = art === 'Bar';
-  var bm = budgetmonat_(datum, kategorie, stichtag_(ss));
+  var bm = budgetmonat_(datum, kategorie, stichtag_(ss), null, konto_(ss).startEinnahme);
   zeilenAnhaengen_(sh, [[
     datum_(datum, tz), (art === 'Einnahme' ? 1 : -1) * betrag, text_('Handy-Eintrag (' + art + ')'), text_(notiz),
     kategorie, 'Handy', bar ? 'bar' : 'offen', datum_(bm, tz), bar ? 'Nein' : 'Ja', text_(id), ''
@@ -654,6 +676,7 @@ function importieren_(q) {
   var tz = zeitzone_(ss);
   var katMap = kategorienMap_(ss);
   var S = stichtag_(ss);
+  var startKat = konto_(ss).startEinnahme;
   var zeilen = Array.isArray(q.zeilen) ? q.zeilen : [];
   if (zeilen.length > 3000) wirf_('eingabe', 'Zu viele Buchungen auf einmal (höchstens 3000).');
 
@@ -675,7 +698,7 @@ function importieren_(q) {
     neu.push([
       datum_(datum, tz), rund_(betrag), text_(pruefeText_(z.wer, 200, 'Der Empfänger')),
       text_(pruefeText_(z.zweck, 300, 'Der Zweck')), kategorie, 'Bank', 'gebucht',
-      datum_(budgetmonat_(datum, kategorie, S), tz), 'Ja', text_(id), text_(pruefeText_(z.text, 400, 'Der Buchungstext'))
+      datum_(budgetmonat_(datum, kategorie, S, null, startKat), tz), 'Ja', text_(id), text_(pruefeText_(z.text, 400, 'Der Buchungstext'))
     ]);
   }
   zeilenAnhaengen_(sh, neu);
@@ -732,7 +755,7 @@ function zuordnen_(q) {
     var war = String(werte[i][4]);
     var datum = wert_(werte[i][0], tz);
     sh.getRange(i + 2, 5).setValue(kategorie);
-    if (datum) sh.getRange(i + 2, 8).setValue(datum_(budgetmonat_(datum, kategorie, stichtag_(ss)), tz));
+    if (datum) sh.getRange(i + 2, 8).setValue(datum_(budgetmonat_(datum, kategorie, stichtag_(ss), null, konto_(ss).startEinnahme), tz));
     SpreadsheetApp.flush();
     monateNeuZuordnen_(ss);
     var regeln = 0;
