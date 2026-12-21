@@ -357,9 +357,38 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     kontostand: Math.round(kontostand * 100) / 100, frei: Math.round(frei * 100) / 100, einnahmen, einkommen, ausgaben,
     abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
+    eingaenge: geldeingaenge({ liste: d.katListe, buchungen, monatStart }),
     urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
     abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
     eingabe: d.eingabe || [], typen: d.typen || {}, katListe: d.katListe || null, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
+  };
+}
+
+/**
+ * Geldeingänge des laufenden Monats je Einnahme-Kategorie.
+ * geplant: Einnahmen mit Plan-Betrag (z. B. Haushaltsgeld, Kindergeld), mit Ist und ob sie schon da sind.
+ * sonstige: Einnahmen ohne Plan (z. B. Erstattungen), nur wenn diesen Monat etwas kam.
+ * Ohne Kategorienliste vom Server (Skript älter als 1.3) gibt es nichts.
+ */
+export function geldeingaenge({ liste, buchungen, monatStart }) {
+  if (!Array.isArray(liste)) return null;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const ist = {};
+  for (const b of buchungen || []) {
+    if (b.bm !== monatStart || b.zaehlt !== 'Ja' || typeof b.betrag !== 'number' || !(b.betrag > 0)) continue;
+    ist[b.kategorie] = (ist[b.kategorie] || 0) + b.betrag;
+  }
+  const quellen = liste.filter((k) => k && k.typ === 'Einnahme' && k.name);
+  const geplant = quellen.filter((k) => zahlOder0(k.budget) > 0).map((k) => {
+    const wert = r2(ist[k.name] || 0);
+    return { name: k.name, plan: zahlOder0(k.budget), ist: wert, da: wert >= zahlOder0(k.budget) - 0.5 };
+  });
+  const sonstige = quellen.filter((k) => !(zahlOder0(k.budget) > 0)).map((k) => ({ name: k.name, ist: r2(ist[k.name] || 0) })).filter((x) => x.ist > 0);
+  return {
+    geplant, sonstige,
+    ist: r2(geplant.reduce((s, x) => s + x.ist, 0)),
+    plan: r2(geplant.reduce((s, x) => s + x.plan, 0)),
+    offen: geplant.filter((x) => !x.da).length
   };
 }
 

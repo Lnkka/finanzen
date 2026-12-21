@@ -359,6 +359,23 @@ svg [class*="f-"] { fill: var(--f); }
 .hinweis.ton-warn { background: var(--warn-hell); } .hinweis.ton-warn .hinweis-punkt { background: var(--warn-f); }
 .hinweis.ton-info { background: var(--brand-hell); }
 
+/* Haushaltskonto: Haushaltsgeld des Monats */
+.eingaenge-stand { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--warn-hell); color: var(--warn); white-space: nowrap; }
+.eingaenge-stand.fertig { background: var(--good-hell); color: var(--good); }
+.eingaenge-liste { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 2px; }
+.eingaenge-liste li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--linie); }
+.eingaenge-liste li:last-child { border-bottom: 0; }
+.eingang-zeichen { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--text-3) 60%, transparent); }
+.eingaenge-liste li.da .eingang-zeichen { border: 0; background: var(--good-hell); color: var(--good); }
+.eingang-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.eingaenge-liste li.offen .eingang-name { color: var(--text-2); }
+.eingang-betrag { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.eingang-betrag small, .eingaenge-summe small { font-weight: 500; color: var(--text-3); font-size: 12.5px; }
+.eingaenge-liste li.offen .eingang-betrag { color: var(--text-2); font-weight: 600; }
+.eingaenge-summe { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.eingaenge-summe b { font-size: 18px; font-weight: 800; }
+.eingaenge-extra { margin: 10px 0 0; font-size: 13.5px; }
+
 .urlaub-mini { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; color: var(--text); }
 .urlaub-mini:hover { border-color: color-mix(in srgb, var(--sun) 45%, transparent); }
 .urlaub-mini-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--sun-hell); color: var(--sun-text); flex: none; }

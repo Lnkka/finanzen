@@ -363,6 +363,9 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   await page.evaluate(() => { location.hash = 'start'; });
   await page.waitForSelector('.held');
   assert.equal(await page.locator('.urlaub-mini').count(), 0);
+  // Stattdessen: Haushaltsgeld des Monats
+  await page.waitForSelector('.eingaenge .eingaenge-liste li');
+  assert.match(await page.textContent('.eingaenge .karten-titel'), /^Haushaltsgeld im /);
   // Ein Eintrag im Haushaltskonto landet nur in dessen Tabelle
   await eintragen('6,66', 0);
   await bis(async () => (await blatt2('Buchungen')).filter((r) => r[5] === 'Handy' && Math.abs(Number(r[1]) + 6.66) < 0.001).length === 1);
@@ -372,6 +375,7 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   await bis(async () => (await page.locator('.toast').count()) === 0 || true);
   await page.click('.konto-reiter [role=tab] >> nth=0');
   await page.waitForSelector('.urlaub-mini');
+  assert.equal(await page.locator('.eingaenge').count(), 0, 'privates Konto zeigt kein Haushaltsgeld');
   assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=0', 'aria-selected'), 'true');
   const k = await page.evaluate(() => ({ konten: JSON.parse(localStorage.getItem('fz.konten')), aktiv: JSON.parse(localStorage.getItem('fz.aktiv')) }));
   assert.equal(k.konten.length, 2);

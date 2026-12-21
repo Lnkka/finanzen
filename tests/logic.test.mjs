@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -307,4 +307,29 @@ test('Haushaltskonto: Kalendermonat ohne Start-Einnahme, keine Urlaubs-Abzeichen
   assert.equal(alt.hatUrlaub, true);
   assert.equal(alt.startKat, 'Übergangsgeld');
   assert.ok(alt.spiel.abzeichen.some((a) => a.id === 'urlaub'));
+});
+
+test('Geldeingänge: geplante Einnahmen mit Ist, Erstattungen extra, nur dieser Monat', () => {
+  const liste = [
+    { name: 'Von Partner', typ: 'Einnahme', budget: 600 }, { name: 'Kindergeld', typ: 'Einnahme', budget: 250 },
+    { name: 'Rente', typ: 'Einnahme', budget: 200 }, { name: 'Erstattungen', typ: 'Einnahme', budget: 0 },
+    { name: 'Lebensmittel', typ: 'Muss', budget: 500 }
+  ];
+  const buchungen = [
+    { bm: '2026-12-01', zaehlt: 'Ja', betrag: 600, kategorie: 'Von Partner' },
+    { bm: '2026-12-01', zaehlt: 'Ja', betrag: 250, kategorie: 'Kindergeld' },
+    { bm: '2026-12-01', zaehlt: 'Ja', betrag: 50, kategorie: 'Rente' },
+    { bm: '2026-12-01', zaehlt: 'Ja', betrag: 67.28, kategorie: 'Erstattungen' },
+    { bm: '2026-12-01', zaehlt: 'Ja', betrag: -40, kategorie: 'Lebensmittel' },
+    { bm: '2026-12-01', zaehlt: 'Nein', betrag: 100, kategorie: 'Rente' },
+    { bm: '2026-11-01', zaehlt: 'Ja', betrag: 200, kategorie: 'Rente' }
+  ];
+  const e = geldeingaenge({ liste, buchungen, monatStart: '2026-12-01' });
+  assert.deepEqual(e.geplant.map((x) => [x.name, x.ist, x.da]), [['Von Partner', 600, true], ['Kindergeld', 250, true], ['Rente', 50, false]]);
+  assert.deepEqual(e.sonstige, [{ name: 'Erstattungen', ist: 67.28 }]);
+  assert.equal(e.ist, 900);
+  assert.equal(e.plan, 1050);
+  assert.equal(e.offen, 1);
+  // Älteres Skript ohne Kategorienliste: keine Anzeige
+  assert.equal(geldeingaenge({ liste: null, buchungen, monatStart: '2026-12-01' }), null);
 });

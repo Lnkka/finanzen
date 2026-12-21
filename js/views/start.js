@@ -2,7 +2,7 @@
 import { html, useState } from '../lib.js';
 import { oeffne, navigiere, abhaken, abschliessen, zustand } from '../store.js';
 import { Icon, Balken, Zahl } from '../ui.js';
-import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen } from '../logic.js';
+import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen, bmEnde } from '../logic.js';
 import { BuchungZeile } from './teile.js';
 
 export function Start({ m }) {
@@ -30,7 +30,7 @@ export function Start({ m }) {
         <${Hinweise} m=${m} />
       </div>
       <div class="start-seite">
-        ${m.hatUrlaub ? html`<${UrlaubMini} m=${m} />` : null}
+        ${m.hatUrlaub ? html`<${UrlaubMini} m=${m} />` : html`<${Eingaenge} m=${m} />`}
         <${Termine} m=${m} />
         <${Zuletzt} m=${m} />
       </div>
@@ -141,6 +141,27 @@ function Hinweise({ m }) {
       : m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10
         ? html`<p class="leise-text">Keine Warnungen. Die Bankdaten reichen aber nur bis ${datumKurz(m.letzteBank)}, nach dem nächsten Import siehst du den echten Stand.</p>`
         : html`<p class="alles-gut"><${Icon} name="check" size=${20} />Alles im grünen Bereich.</p>`}
+  </section>`;
+}
+
+// Haushaltskonto: Welches Geld ist diesen Monat schon da, welches fehlt noch?
+function Eingaenge({ m }) {
+  const e = m.eingaenge;
+  if (!e || !e.geplant.length) return null;
+  return html`<section class="karte eingaenge" aria-labelledby="eingaenge-titel">
+    <div class="karten-kopf zwischen">
+      <h2 class="karten-titel" id="eingaenge-titel">Haushaltsgeld im ${monatName(bmEnde(m.monatStart))}</h2>
+      <span class=${'eingaenge-stand' + (e.offen ? '' : ' fertig')}>${e.offen ? `${e.offen} offen` : 'alles da'}</span>
+    </div>
+    <ul class="eingaenge-liste">${e.geplant.map((x) => html`<li class=${x.da ? 'da' : 'offen'}>
+      <span class="eingang-zeichen" aria-hidden="true">${x.da ? html`<${Icon} name="check" size=${15} />` : null}</span>
+      <span class="eingang-name">${x.name}</span>
+      <span class="eingang-betrag">${x.da ? eur(x.ist) : x.ist > 0 ? html`${eur(x.ist)} <small>von ${eur(x.plan)}</small>` : html`<small>erwartet</small> ${eur(x.plan)}`}</span>
+      <span class="sr-only">${x.da ? 'ist da' : 'fehlt noch'}</span>
+    </li>`)}</ul>
+    <div class="eingaenge-summe"><span>Zusammen</span><b>${eur(e.ist)} <small>von ${eur(e.plan)}</small></b></div>
+    <${Balken} anteil=${e.plan > 0 ? Math.min(1, e.ist / e.plan) : 0} ton="good" />
+    ${e.sonstige.length ? html`<p class="leise-text eingaenge-extra">Außerdem gekommen: ${e.sonstige.map((x) => `${x.name} ${eur(x.ist)}`).join(', ')}. Das zählt nicht zum festen Haushaltsgeld.</p>` : null}
   </section>`;
 }
 
