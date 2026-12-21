@@ -3,7 +3,7 @@ import { html } from '../lib.js';
 import { oeffne } from '../store.js';
 import { Icon, Balken, Pill } from '../ui.js';
 import { Stapel } from '../charts.js';
-import { eur, eur0, prozent } from '../logic.js';
+import { eur, eur0, prozent, monatLang } from '../logic.js';
 import { Seitenkopf, monatsZeitraum, PRIO_KLASSE } from './teile.js';
 
 const STATUS_TEXT = { 'drüber': 'drüber', ungeplant: 'ungeplant', knapp: 'knapp', erreicht: 'ausgeschöpft', 'im Rahmen': 'im Rahmen', Topf: 'Topf', 'überwiesen': 'überwiesen', 'noch offen': 'noch offen', zuordnen: 'zuordnen' };
@@ -16,6 +16,7 @@ export function Budget({ m }) {
       <div class="kennzahl"><span>Ausgaben</span><b>${eur0(m.ausgaben)}</b><small>bisher im Monat</small></div>
       <div class="kennzahl"><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : 'pos'}>${eur0(m.frei)}</b><small>${m.frei < 0 ? 'über dem Plan' : 'nicht verplant'}</small></div>
     </div>
+    <${Rechnung} m=${m} />
     <section class="karte">
       <h2 class="karten-titel">Wofür das Geld geht</h2>
       <${Stapel} teile=${m.prioritaeten} />
@@ -50,6 +51,42 @@ export function Budget({ m }) {
       </div>`)}</div>
     </section>` : null}
   </div>`;
+}
+
+// Was bleibt übrig? Einkommen minus feste Kosten minus Grundbedarf, und wofür der Rest verplant ist
+function Rechnung({ m }) {
+  const r = m.rechnung;
+  if (!r || !(r.einkommen > 0)) return null;
+  const Posten = ({ titel, block, minus = true, ton = '' }) => html`<details class=${'rechnung-posten ' + ton}>
+    <summary><span>${minus ? '− ' : ''}${titel}</span><b>${eur(block.summe)}</b></summary>
+    <ul>${block.liste.map((x) => html`<li><span>${x.name}</span><span>${eur(x.betrag)}</span></li>`)}</ul>
+  </details>`;
+  return html`<section class="karte rechnung" aria-labelledby="rechnung-titel">
+    <h2 class="karten-titel" id="rechnung-titel">Was bleibt übrig?</h2>
+    <p class="leise-text">Nach Plan, pro Monat. Tippe auf eine Zeile für die Einzelposten.</p>
+    <div class="rechnung-liste">
+      <${Posten} titel="Einkommen" block=${{ summe: r.einkommen, liste: r.quellen }} minus=${false} ton="plus" />
+      <${Posten} titel="Feste Kosten" block=${r.fest} />
+      <div class="rechnung-zwischen"><span>Nach den festen Kosten</span><b>${eur(r.nachFest)}</b></div>
+      <${Posten} titel="Grundbedarf" block=${r.grund} />
+      <div class="rechnung-frei"><span>Frei verfügbar</span><b class=${r.frei < 0 ? 'neg' : ''}>${eur(r.frei)}</b></div>
+    </div>
+    <p class="rechnung-unter">Davon verplant</p>
+    <div class="rechnung-liste">
+      <${Posten} titel="Wichtiges" block=${r.wichtig} minus=${false} />
+      <${Posten} titel="Wünsche" block=${r.wunsch} minus=${false} />
+      ${r.sparen.summe > 0 ? html`<${Posten} titel=${m.hatUrlaub ? 'Urlaubskasse' : 'Sparen'} block=${r.sparen} minus=${false} ton="sun" />` : null}
+      <div class="rechnung-zwischen"><span>Puffer, nicht verplant</span><b class=${r.puffer < 0 ? 'neg' : 'pos'}>${eur(r.puffer)}</b></div>
+    </div>
+    ${r.ausblick.length ? html`<div class="rechnung-ausblick">
+      <p class="rechnung-unter">Wenn die Raten enden</p>
+      <ul>${r.ausblick.map((a) => html`<li>
+        <span><b>${a.name}</b><small>letzte Rate ${monatLang(a.ende)} · +${eur0(a.betrag)}</small></span>
+        <span class="rechnung-danach">frei verfügbar <b>${eur0(a.freiDanach)}</b></span>
+      </li>`)}</ul>
+    </div>` : null}
+    <p class="hinweis-klein"><${Icon} name="info" size=${16} /><span>Feste Kosten sind die Muss-Kategorien, die du nicht unterwegs einträgst, also Überweisungen, Lastschriften und Raten. Grundbedarf sind die Muss-Kategorien aus dem Eintragen-Formular.</span></p>
+  </section>`;
 }
 
 function KatZeile({ k }) {

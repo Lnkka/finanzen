@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -384,4 +384,41 @@ test('Unterm Strich: Rest-Budget wird eingerechnet, Überzogenes zählt voll, Ur
   assert.equal(untermStrich({ kategorien, einnahmen: 1300, einnahmenPlan: 1100, urlaubFest: 100 }).gesamt, 320);
   // Ohne abgeschlossene Monate kein Schnitt
   assert.equal(untermStrich({ kategorien: [], einnahmen: 0, einnahmenPlan: 0 }).schnitt, null);
+});
+
+test('Was bleibt übrig: Einkommen, feste Kosten, Grundbedarf, frei verfügbar, Ausblick auf endende Raten', () => {
+  const kategorien = [
+    { kategorie: 'Miete', typ: 'Muss', plan_budget: 600, budget: 600 },
+    { kategorie: 'Kredit-Rate', typ: 'Muss', plan_budget: 150, budget: 150 },
+    { kategorie: 'Handy-Rate', typ: 'Muss', plan_budget: 50, budget: 50 },
+    { kategorie: 'Alte Rate', typ: 'Muss', plan_budget: 0, budget: 0 },
+    { kategorie: 'Lebensmittel', typ: 'Muss', plan_budget: 300, budget: 300 },
+    { kategorie: 'Apotheke', typ: 'Muss', plan_budget: 40, budget: 40, topf: 'Ja' },
+    { kategorie: 'Bargeld', typ: 'Wichtig', plan_budget: 100, budget: 100 },
+    { kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 80, budget: 80 },
+    { kategorie: 'Urlaubskasse', typ: 'Sparen', plan_budget: 100, budget: 100 },
+    { kategorie: 'Durchlauf', typ: 'Ignorieren', plan_budget: 0, budget: 0 }
+  ];
+  const eingabe = [{ kategorie: 'Lebensmittel', typ: 'Muss' }, { kategorie: 'Apotheke', typ: 'Muss' }, { kategorie: 'Shopping', typ: 'Wunsch' }, { kategorie: 'Verkäufe', typ: 'Einnahme' }];
+  const katListe = [{ name: 'Lohn', typ: 'Einnahme', budget: 1500 }, { name: 'Verkäufe', typ: 'Einnahme', budget: 0 }];
+  const raten = [
+    { rate: 'Handy', betrag: 50, ende: '2027-05-01' }, { rate: 'Kredit', betrag: 150, ende: '2027-03-01' },
+    { rate: 'Auto', betrag: 99, ende: '' }, { rate: 'Alte', betrag: 30, ende: '2026-01-01' }
+  ];
+  const r = kalkulation({ kategorien, eingabe, katListe, einnahmenPlan: 1500, raten, heute: '2026-12-21' });
+  assert.equal(r.einkommen, 1500);
+  assert.deepEqual(r.quellen, [{ name: 'Lohn', betrag: 1500 }]);
+  assert.deepEqual(r.fest.liste.map((x) => x.name), ['Miete', 'Kredit-Rate', 'Handy-Rate']);
+  assert.equal(r.fest.summe, 800);
+  assert.equal(r.nachFest, 700);
+  assert.equal(r.grund.summe, 340);
+  assert.equal(r.frei, 360);
+  assert.equal(r.wichtig.summe, 100);
+  assert.equal(r.wunsch.summe, 80);
+  assert.equal(r.sparen.summe, 100);
+  assert.equal(r.puffer, 80);
+  // Raten der Reihe nach; abgelaufene und solche ohne Ende zählen nicht
+  assert.deepEqual(r.ausblick.map((a) => [a.name, a.freiDanach]), [['Kredit', 510], ['Handy', 560]]);
+  // Ohne aktiven Plan zählen die eingestellten Budgets
+  assert.equal(kalkulation({ kategorien: kategorien.map((k) => ({ ...k, plan_budget: 0 })), eingabe, katListe, einnahmenPlan: 0, raten: [], heute: '2026-12-21', planAktiv: false }).frei, 360);
 });

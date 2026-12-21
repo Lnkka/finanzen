@@ -360,6 +360,31 @@ svg [class*="f-"] { fill: var(--f); }
 .hinweis.ton-warn { background: var(--warn-hell); } .hinweis.ton-warn .hinweis-punkt { background: var(--warn-f); }
 .hinweis.ton-info { background: var(--brand-hell); }
 
+/* Was bleibt übrig? */
+.rechnung-liste { display: grid; }
+.rechnung-posten summary, .rechnung-zwischen, .rechnung-frei { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--linie); font-variant-numeric: tabular-nums; }
+.rechnung-posten summary { cursor: pointer; list-style: none; }
+.rechnung-posten summary::-webkit-details-marker { display: none; }
+.rechnung-posten summary span::after { content: '›'; display: inline-block; margin-left: 8px; color: var(--text-3); transition: transform .2s; }
+.rechnung-posten[open] summary span::after { transform: rotate(90deg); }
+.rechnung-posten summary b { font-weight: 700; }
+.rechnung-posten.plus summary b { color: var(--good); }
+.rechnung-posten.sun summary b { color: var(--sun-text); }
+.rechnung-posten ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 14px; }
+.rechnung-posten li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rechnung-zwischen { font-weight: 600; color: var(--text-2); }
+.rechnung-zwischen b { color: var(--text); }
+.rechnung-zwischen b.pos { color: var(--good); } .rechnung-zwischen b.neg { color: var(--bad); }
+.rechnung-frei { border-top: 2px solid var(--text); font-size: 17px; font-weight: 800; }
+.rechnung-frei b { font-size: 22px; color: var(--good); }
+.rechnung-frei b.neg { color: var(--bad); }
+.rechnung-unter { margin: 16px 0 0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+.rechnung-ausblick ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.rechnung-ausblick li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linie); }
+.rechnung-ausblick li small { display: block; color: var(--text-3); font-size: 12.5px; }
+.rechnung-danach { text-align: right; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.rechnung-danach b { display: block; font-size: 16px; color: var(--good); font-variant-numeric: tabular-nums; }
+
 /* Unterm Strich */
 .strich-zahl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 10px; }
 .strich-zahl b { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--good); font-variant-numeric: tabular-nums; }

@@ -368,12 +368,49 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
     eingaenge: geldeingaenge({ liste: d.katListe, buchungen, monatStart }),
+    rechnung: kalkulation({ kategorien, eingabe: d.eingabe, katListe: d.katListe, einnahmenPlan: w('einnahmen_plan'), raten: d.raten, heute, planAktiv }),
     strich: untermStrich({ kategorien, einnahmen, einnahmenPlan: w('einnahmen_plan'), urlaubIst: w('urlaub_ist'), urlaubFest: hatUrlaub ? urlaubFest : 0,
       verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend') }),
     urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
     abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
     eingabe: d.eingabe || [], typen: d.typen || {}, katListe: d.katListe || null, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
   };
+}
+
+/**
+ * Rechnung „Was bleibt übrig?“ nach Plan: Einkommen minus feste Kosten minus Grundbedarf = frei verfügbar,
+ * und wofür das frei Verfügbare verplant ist.
+ * Feste Kosten: Muss-Kategorien, die man nicht unterwegs einträgt (Überweisungen, Lastschriften, Raten).
+ * Grundbedarf: Muss-Kategorien aus dem Eintragen-Formular (z. B. Lebensmittel, Drogerie).
+ * Dazu, wie viel mehr frei wird, wenn die Raten mit Enddatum auslaufen.
+ */
+export function kalkulation({ kategorien, eingabe, katListe, einnahmenPlan, raten, heute, planAktiv = true }) {
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const betragVon = (k) => zahlOder0(planAktiv ? k.plan_budget : k.budget);
+  const imFormular = new Set((eingabe || []).filter((e) => e.typ !== 'Einnahme').map((e) => e.kategorie));
+  const posten = (liste) => liste.map((k) => ({ name: k.kategorie, betrag: r2(betragVon(k)) })).filter((x) => x.betrag > 0)
+    .sort((a, b) => b.betrag - a.betrag);
+  const block = (liste) => { const l = posten(liste); return { liste: l, summe: r2(l.reduce((s, x) => s + x.betrag, 0)) }; };
+  const kats = kategorien || [];
+  const muss = kats.filter((k) => k.typ === 'Muss');
+  const fest = block(muss.filter((k) => !imFormular.has(k.kategorie)));
+  const grund = block(muss.filter((k) => imFormular.has(k.kategorie)));
+  const wichtig = block(kats.filter((k) => k.typ === 'Wichtig'));
+  const wunsch = block(kats.filter((k) => k.typ === 'Wunsch'));
+  const sparen = block(kats.filter((k) => k.typ === 'Sparen'));
+  const quellen = (katListe || []).filter((k) => k && k.typ === 'Einnahme' && zahlOder0(k.budget) > 0).map((k) => ({ name: k.name, betrag: r2(zahlOder0(k.budget)) }));
+  const einkommen = r2(zahlOder0(einnahmenPlan) || quellen.reduce((s, x) => s + x.betrag, 0));
+  const nachFest = r2(einkommen - fest.summe);
+  const frei = r2(nachFest - grund.summe);
+  const puffer = r2(frei - wichtig.summe - wunsch.summe - sparen.summe);
+  // Raten mit Enddatum, die noch laufen und im Plan stehen: der Reihe nach, was danach frei ist
+  const laufend = new Set(fest.liste.map((x) => x.name));
+  let summe = frei;
+  const ausblick = (raten || []).filter((r) => r && r.ende && r.ende >= (heute || '') && zahlOder0(r.betrag) > 0)
+    .filter((r) => [...laufend].some((n) => n.toLowerCase().startsWith(String(r.rate || '').toLowerCase())))
+    .sort((a, b) => (a.ende < b.ende ? -1 : a.ende > b.ende ? 1 : 0))
+    .map((r) => { summe = r2(summe + zahlOder0(r.betrag)); return { name: r.rate, ende: r.ende, betrag: r2(zahlOder0(r.betrag)), freiDanach: summe }; });
+  return { einkommen, quellen, fest, nachFest, grund, frei, wichtig, wunsch, sparen, puffer, ausblick };
 }
 
 /**

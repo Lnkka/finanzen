@@ -102,6 +102,14 @@ test('Verbinden über die Adresse', async () => {
   await page.waitForSelector('.unterm-strich');
   assert.match(await page.textContent('.unterm-strich .strich-zahl'), /bleiben am Monatsende/);
   assert.ok((await page.locator('.unterm-strich .strich-saeule').count()) > 0);
+  // Budget: Rechnung „Was bleibt übrig?“ mit aufklappbaren Posten
+  await page.evaluate(() => { location.hash = 'budget'; });
+  await page.waitForSelector('.rechnung .rechnung-frei');
+  assert.match(await page.textContent('.rechnung .rechnung-frei'), /Frei verfügbar\s*-?[\d.]+,\d\d/);
+  await page.click('.rechnung .rechnung-posten summary >> text=Feste Kosten');
+  assert.ok((await page.locator('.rechnung .rechnung-posten[open] li').count()) > 0);
+  await page.evaluate(() => { location.hash = 'start'; });
+  await page.waitForSelector('.held');
   // Offline-Speicher ist bereit
   await page.evaluate(() => navigator.serviceWorker.ready);
 });
