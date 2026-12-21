@@ -298,6 +298,10 @@ test('Haushaltskonto: Kalendermonat ohne Start-Einnahme, keine Urlaubs-Abzeichen
   assert.equal(m.tageRest, 22);
   assert.ok(!m.spiel.abzeichen.some((a) => ['sparen100', 'sparen500', 'urlaub'].includes(a.id)));
   assert.ok(m.termine.every((t) => !/Urlaub/.test(t.titel + t.text)), JSON.stringify(m.termine));
+  // Auch wenn die Tabelle noch einen Urlaubs-Termin liefert, zeigt das Haushaltskonto ihn nicht
+  const mitTermin = modell({ ...d, kz: { ...d.kz, urlaub_ueberweisen: { w: 100, t: '2026-12-20' }, geldeingang: { w: 600, t: '2027-01-01' } } }, { heute: '2026-12-10' });
+  assert.ok(mitTermin.termine.every((t) => !/Urlaub/.test(t.titel + t.text)), JSON.stringify(mitTermin.termine));
+  assert.ok(mitTermin.termine.some((t) => t.titel === 'Geldeingang'));
   // Ein privates Konto ohne Angaben vom Server (älteres Skript) bleibt wie bisher
   const alt = modell({ ...d, einstellungen: { stichtag: 23 } }, { heute: '2026-12-10' });
   assert.equal(alt.hatUrlaub, true);

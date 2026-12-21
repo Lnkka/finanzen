@@ -430,8 +430,8 @@ export function termineBauen({ kz, heute, monatEnde, vorabEingang = null, urlaub
   if (t('geldeingang')) liste.push(vorabEingang
     ? { datum: t('geldeingang'), titel: 'Neuer Budgetmonat', text: `${eur(vorabEingang.betrag)} sind schon seit ${datumKurz(vorabEingang.datum)} da und zählen ab jetzt`, icon: 'in', ton: 'good' }
     : { datum: t('geldeingang'), titel: 'Geldeingang', text: `${eur(w('geldeingang'))} erwartet`, icon: 'in', ton: 'good' });
-  if (urlaubOffen > 0 && t('urlaub_ueberweisen') !== heute) liste.push({ datum: heute, titel: 'Urlaubskasse', text: `${eur0(urlaubOffen)} aufs Urlaubskonto überweisen, für diesen Monat noch offen`, icon: 'sun', ton: 'sun' });
-  if (t('urlaub_ueberweisen')) liste.push({ datum: t('urlaub_ueberweisen'), titel: 'Urlaubskasse', text: `${eur0(w('urlaub_ueberweisen'))} aufs Urlaubskonto überweisen`, icon: 'sun', ton: 'sun' });
+  if (hatUrlaub && urlaubOffen > 0 && t('urlaub_ueberweisen') !== heute) liste.push({ datum: heute, titel: 'Urlaubskasse', text: `${eur0(urlaubOffen)} aufs Urlaubskonto überweisen, für diesen Monat noch offen`, icon: 'sun', ton: 'sun' });
+  if (hatUrlaub && t('urlaub_ueberweisen')) liste.push({ datum: t('urlaub_ueberweisen'), titel: 'Urlaubskasse', text: `${eur0(w('urlaub_ueberweisen'))} aufs Urlaubskonto überweisen`, icon: 'sun', ton: 'sun' });
   if (t('haushalt')) liste.push({ datum: t('haushalt'), titel: 'Haushalt', text: `${eur0(w('haushalt'))} überweisen`, icon: 'home', ton: 'neutral' });
   if (t('apotheke_topf')) liste.push({ datum: t('apotheke_topf'), titel: 'Apotheke (ca.)', text: `im Topf: ${eur0(w('apotheke_topf'))}`, icon: 'plus-circle', ton: 'neutral' });
   const rate = t('rate_naechste');
