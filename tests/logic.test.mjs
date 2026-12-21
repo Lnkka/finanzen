@@ -333,3 +333,27 @@ test('Geldeingänge: geplante Einnahmen mit Ist, Erstattungen extra, nur dieser 
   // Älteres Skript ohne Kategorienliste: keine Anzeige
   assert.equal(geldeingaenge({ liste: null, buchungen, monatStart: '2026-12-01' }), null);
 });
+
+test('Im Voraus gezahlte Einnahme: zählt ab dem Tag für den nächsten Monat, Termin zeigt sie als schon da', () => {
+  const vorab = { kat: 'Von Partner', ab: 15 };
+  assert.equal(budgetmonat('2026-12-18', 'Von Partner', 1, null, '', vorab), '2027-01-01');
+  assert.equal(budgetmonat('2026-12-14', 'Von Partner', 1, null, '', vorab), '2026-12-01');
+  assert.equal(budgetmonat('2026-12-18', 'Lebensmittel', 1, null, '', vorab), '2026-12-01');
+  assert.equal(budgetmonat('2026-01-20', 'Von Partner', 1, null, '', vorab), '2026-02-01');
+  // Stichtag 23: ab dem 15. bis vor dem Stichtag zählt sie schon für den nächsten Budgetmonat
+  assert.equal(budgetmonat('2026-12-16', 'Von Partner', 23, null, '', vorab), '2026-12-23');
+  assert.equal(budgetmonat('2026-12-25', 'Von Partner', 23, null, '', vorab), '2026-12-23');
+
+  const d = { heute: '2026-12-21', kz: { monat_start: { t: '2026-12-01' }, monat_ende: { t: '2026-12-31' }, plan_aktiv: { t: 'ja' }, geldeingang: { w: 600, t: '2027-01-01' } },
+    einstellungen: { stichtag: 1, konto: { name: 'Haushalt', art: 'haushalt', startEinnahme: '', vorab: { kat: 'Von Partner', ab: 15 } } },
+    kategorien: [], aktivitaet: [],
+    buchungen: [{ datum: '2026-12-18', betrag: 600, kategorie: 'Von Partner', quelle: 'Bank', bm: '2027-01-01', zaehlt: 'Ja', id: 'x1' }] };
+  const m = modell(d, { heute: '2026-12-21' });
+  assert.deepEqual(m.vorab, { kat: 'Von Partner', ab: 15 });
+  const t = m.termine.find((x) => x.datum === '2027-01-01');
+  assert.equal(t.titel, 'Geldeingang');
+  assert.match(nb(t.text), /schon am 18\.12\. gekommen, zählt für Januar/);
+  // Ohne Vorauszahlung bleibt es beim erwarteten Geldeingang
+  const ohne = modell({ ...d, buchungen: [] }, { heute: '2026-12-21' });
+  assert.match(nb(ohne.termine.find((x) => x.datum === '2027-01-01').text), /600,00 € erwartet/);
+});
