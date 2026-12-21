@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -356,4 +356,32 @@ test('Im Voraus gezahlte Einnahme: zählt ab dem Tag für den nächsten Monat, T
   // Ohne Vorauszahlung bleibt es beim erwarteten Geldeingang
   const ohne = modell({ ...d, buchungen: [] }, { heute: '2026-12-21' });
   assert.match(nb(ohne.termine.find((x) => x.datum === '2027-01-01').text), /600,00 € erwartet/);
+});
+
+test('Unterm Strich: Rest-Budget wird eingerechnet, Überzogenes zählt voll, Urlaub fest davon', () => {
+  const kategorien = [
+    { kategorie: 'Miete', typ: 'Muss', plan_budget: 600, ist: 600 },
+    { kategorie: 'Lebensmittel', typ: 'Wichtig', plan_budget: 200, ist: 50 },
+    { kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 80, ist: 130 },
+    { kategorie: 'Rücklage', typ: 'Muss', plan_budget: 50, ist: 0, topf: 'Ja' },
+    { kategorie: 'Urlaubskasse', typ: 'Sparen', plan_budget: 100, ist: 100 },
+    { kategorie: 'Durchlauf', typ: 'Ignorieren', plan_budget: 0, ist: 173 }
+  ];
+  const verlauf = [
+    { monat: '2026-09-23', ergebnis: 127.09, status: 'fertig' }, { monat: '2026-10-23', ergebnis: 11.67, status: 'fertig' },
+    { monat: '2026-11-23', ergebnis: -20, status: 'fertig' }, { monat: '2026-12-23', ergebnis: 1500, status: 'laufend' }
+  ];
+  const s = untermStrich({ kategorien, einnahmen: 900, einnahmenPlan: 1100, urlaubIst: 0, urlaubFest: 100, verlauf });
+  assert.equal(s.einnahmenErw, 1100); // noch nicht alles da: der Plan zählt
+  assert.equal(s.ausgabenBisher, 780);
+  assert.equal(s.ausgabenErw, 600 + 200 + 130 + 50); // Shopping überzogen: das Ausgegebene zählt
+  assert.equal(s.gesamt, 120);
+  assert.equal(s.urlaub, 100);
+  assert.equal(s.rest, 20);
+  assert.deepEqual(s.monate.map((x) => x.wert), [127.09, 11.67, -20]); // der laufende Monat zählt nicht
+  assert.equal(s.schnitt, 39.59);
+  // Mehr Einnahmen als geplant zählen voll
+  assert.equal(untermStrich({ kategorien, einnahmen: 1300, einnahmenPlan: 1100, urlaubFest: 100 }).gesamt, 320);
+  // Ohne abgeschlossene Monate kein Schnitt
+  assert.equal(untermStrich({ kategorien: [], einnahmen: 0, einnahmenPlan: 0 }).schnitt, null);
 });

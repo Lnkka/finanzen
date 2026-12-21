@@ -2,7 +2,7 @@
 import { html, useState } from '../lib.js';
 import { oeffne, navigiere, abhaken, abschliessen, zustand } from '../store.js';
 import { Icon, Balken, Zahl } from '../ui.js';
-import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen, bmEnde } from '../logic.js';
+import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen, bmEnde, bmName, bmKurz, vorzeichen } from '../logic.js';
 import { BuchungZeile } from './teile.js';
 
 export function Start({ m }) {
@@ -26,6 +26,7 @@ export function Start({ m }) {
       <div class="start-haupt">
         <${Held} m=${m} />
         <${Mission} m=${m} />
+        ${m.hatUrlaub && m.planAktiv ? html`<${UntermStrich} m=${m} />` : null}
         ${m.abschluss ? html`<${AbschlussKarte} m=${m} />` : null}
         <${Hinweise} m=${m} />
       </div>
@@ -141,6 +142,37 @@ function Hinweise({ m }) {
       : m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10
         ? html`<p class="leise-text">Keine Warnungen. Die Bankdaten reichen aber nur bis ${datumKurz(m.letzteBank)}, nach dem nächsten Import siehst du den echten Stand.</p>`
         : html`<p class="alles-gut"><${Icon} name="check" size=${20} />Alles im grünen Bereich.</p>`}
+  </section>`;
+}
+
+// Was am Monatsende übrig bleibt, wenn das Budget hält, und wie es die letzten Monate war
+function UntermStrich({ m }) {
+  const s = m.strich;
+  const knapp = s.gesamt < s.urlaub;
+  const max = Math.max(1, ...s.monate.map((x) => Math.abs(x.wert)));
+  return html`<section class=${'karte unterm-strich' + (knapp ? ' knapp' : '')} aria-labelledby="strich-titel">
+    <div class="karten-kopf zwischen">
+      <h2 class="karten-titel" id="strich-titel">Unterm Strich</h2>
+      <span class="leise-text">Monat bis ${datumKurz(m.monatEnde)}</span>
+    </div>
+    <p class="strich-zahl"><b>${eur0(s.gesamt)}</b> <span>bleiben am Monatsende, wenn du im Budget bleibst</span></p>
+    <div class="strich-aufteilung">
+      ${s.urlaub > 0 ? html`<span class="strich-teil urlaub"><${Icon} name="sun" size=${15} />${eur0(Math.min(s.urlaub, Math.max(0, s.gesamt)))} Urlaubskasse</span>` : null}
+      <span class=${'strich-teil' + (s.rest < 0 ? ' minus' : '')}>${s.rest < 0 ? `${eur0(-s.rest)} fehlen` : `${eur0(s.rest)} Puffer`}</span>
+    </div>
+    ${knapp ? html`<p class="hinweis-klein warn"><${Icon} name="info" size=${16} />So reicht es diesen Monat nicht für die volle Urlaubskasse. Spar bei den Wunsch-Ausgaben.</p>` : null}
+    <dl class="strich-rechnung">
+      <div><dt>Einnahmen</dt><dd>${eur0(s.einnahmenErw)}<small>${s.einnahmen >= s.einnahmenErw - 0.5 ? 'alles da' : `${eur0(s.einnahmen)} schon da`}</small></dd></div>
+      <div><dt>Ausgaben</dt><dd>− ${eur0(s.ausgabenErw)}<small>${eur0(s.ausgabenBisher)} bezahlt, Rest nach Budget</small></dd></div>
+    </dl>
+    ${s.monate.length ? html`<div class="strich-verlauf">
+      <p class="strich-verlauf-titel">Übrig in den letzten Monaten${s.schnitt !== null ? html` · Schnitt <b class=${s.schnitt < 0 ? 'neg' : 'pos'}>${eur0(s.schnitt)}</b>` : null}</p>
+      <div class="strich-saeulen" role="list">${s.monate.map((x) => html`<div class="strich-saeule" role="listitem" aria-label=${`${bmName(x.monat)}: ${eur0(x.wert)} übrig`}>
+        <span class="strich-wert">${vorzeichen(x.wert)}</span>
+        <div class="strich-feld"><i class=${x.wert < 0 ? 'neg' : 'pos'} style=${`height:${Math.max(4, Math.round(Math.abs(x.wert) / max * 100))}%`}></i></div>
+        <span class="strich-monat">${bmKurz(x.monat).replace(/\.?\s\d\d$/, '')}</span>
+      </div>`)}</div>
+    </div>` : null}
   </section>`;
 }
 

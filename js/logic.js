@@ -368,9 +368,33 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
     eingaenge: geldeingaenge({ liste: d.katListe, buchungen, monatStart }),
+    strich: untermStrich({ kategorien, einnahmen, einnahmenPlan: w('einnahmen_plan'), urlaubIst: w('urlaub_ist'), urlaubFest: hatUrlaub ? urlaubFest : 0,
+      verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend') }),
     urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
     abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
     eingabe: d.eingabe || [], typen: d.typen || {}, katListe: d.katListe || null, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
+  };
+}
+
+/**
+ * Was am Ende des Budgetmonats übrig bleibt, wenn ab jetzt jedes Budget eingehalten wird:
+ * erwartete Einnahmen (mindestens der Plan) minus Ausgaben (je Kategorie das Budget oder,
+ * wenn schon mehr ausgegeben ist, das Ausgegebene). Davon geht der feste Betrag in die Urlaubskasse.
+ * Dazu die Ergebnisse der letzten abgeschlossenen Monate zum Vergleich.
+ */
+export function untermStrich({ kategorien, einnahmen, einnahmenPlan, urlaubIst = 0, urlaubFest = 0, verlauf = [] }) {
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const aus = (kategorien || []).filter((k) => ['Muss', 'Wichtig', 'Wunsch', 'Prüfen'].includes(k.typ));
+  const ausgabenBisher = r2(aus.reduce((s, k) => s + zahlOder0(k.ist), 0));
+  const ausgabenErw = r2(aus.reduce((s, k) => s + Math.max(zahlOder0(k.ist), zahlOder0(k.plan_budget)), 0));
+  const einnahmenErw = r2(Math.max(zahlOder0(einnahmen), zahlOder0(einnahmenPlan)));
+  const gesamt = r2(einnahmenErw - ausgabenErw);
+  const urlaub = r2(Math.max(zahlOder0(urlaubIst), zahlOder0(urlaubFest)));
+  const monate = (verlauf || []).filter((v) => v.status === 'fertig' && typeof v.ergebnis === 'number').slice(-6)
+    .map((v) => ({ monat: v.monat, wert: r2(v.ergebnis) }));
+  return {
+    einnahmen: r2(zahlOder0(einnahmen)), einnahmenErw, ausgabenBisher, ausgabenErw, gesamt, urlaub, rest: r2(gesamt - urlaub),
+    monate, schnitt: monate.length ? r2(monate.reduce((s, x) => s + x.wert, 0) / monate.length) : null
   };
 }
 

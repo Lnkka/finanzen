@@ -98,6 +98,10 @@ test('Verbinden über die Adresse', async () => {
   await feiernWeg();
   await page.waitForSelector('.held');
   assert.equal(await page.locator('#start-huelle').count(), 0);
+  // Unterm Strich: Prognose mit Aufteilung und Vergleich der letzten Monate
+  await page.waitForSelector('.unterm-strich');
+  assert.match(await page.textContent('.unterm-strich .strich-zahl'), /bleiben am Monatsende/);
+  assert.ok((await page.locator('.unterm-strich .strich-saeule').count()) > 0);
   // Offline-Speicher ist bereit
   await page.evaluate(() => navigator.serviceWorker.ready);
 });
@@ -365,6 +369,7 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   await page.evaluate(() => { location.hash = 'start'; });
   await page.waitForSelector('.held');
   assert.equal(await page.locator('.urlaub-mini').count(), 0);
+  assert.equal(await page.locator('.unterm-strich').count(), 0, 'Unterm Strich nur im eigenen Konto');
   // Stattdessen: Haushaltsgeld des Monats
   await page.waitForSelector('.eingaenge .eingaenge-liste li');
   assert.match(await page.textContent('.eingaenge .karten-titel'), /^Haushaltsgeld im /);
