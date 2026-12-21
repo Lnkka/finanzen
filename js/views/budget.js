@@ -1,6 +1,7 @@
 // Budget: Kategorien des laufenden Budgetmonats mit Ampel, Anteile am Einkommen, Töpfe.
 import { html } from '../lib.js';
 import { oeffne } from '../store.js';
+import { katAenderbar } from './kategorien.js';
 import { Icon, Balken, Pill } from '../ui.js';
 import { Stapel } from '../charts.js';
 import { eur, eur0, prozent, monatLang } from '../logic.js';
@@ -59,11 +60,14 @@ function Rechnung({ m }) {
   if (!r || !(r.einkommen > 0)) return null;
   const Posten = ({ titel, block, minus = true, ton = '' }) => html`<details class=${'rechnung-posten ' + ton}>
     <summary><span>${minus ? '− ' : ''}${titel}</span><b>${eur(block.summe)}</b></summary>
-    <ul>${block.liste.map((x) => html`<li><span>${x.name}</span><span>${eur(x.betrag)}</span></li>`)}</ul>
+    <ul>${block.liste.map((x) => html`<li>${katAenderbar(m, x.name)
+      ? html`<button type="button" class="rechnung-zeile" onClick=${() => oeffne({ art: 'katAendern', name: x.name })} aria-label=${`${x.name}, ${eur(x.betrag)}: ändern oder aus dem Plan nehmen`}>
+          <span>${x.name}</span><span>${eur(x.betrag)}<${Icon} name="chevron" size=${14} /></span></button>`
+      : html`<div class="rechnung-zeile fest" title="Kommt aus dem Blatt Raten"><span>${x.name}</span><span>${eur(x.betrag)}</span></div>`}</li>`)}</ul>
   </details>`;
   return html`<section class="karte rechnung" aria-labelledby="rechnung-titel">
     <h2 class="karten-titel" id="rechnung-titel">Was bleibt übrig?</h2>
-    <p class="leise-text">Nach Plan, pro Monat. Tippe auf eine Zeile für die Einzelposten.</p>
+    <p class="leise-text">Nach Plan, pro Monat. Tippe auf eine Zeile für die Einzelposten, auf einen Posten, um ihn zu ändern oder aus dem Plan zu nehmen.</p>
     <div class="rechnung-liste">
       <${Posten} titel="Einkommen" block=${{ summe: r.einkommen, liste: r.quellen }} minus=${false} ton="plus" />
       <${Posten} titel="Feste Kosten" block=${r.fest} />

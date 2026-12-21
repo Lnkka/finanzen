@@ -371,7 +371,12 @@ svg [class*="f-"] { fill: var(--f); }
 .rechnung-posten.plus summary b { color: var(--good); }
 .rechnung-posten.sun summary b { color: var(--sun-text); }
 .rechnung-posten ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 14px; }
-.rechnung-posten li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rechnung-posten li { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rechnung-zeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 6px 0; min-height: 36px; text-align: left; color: inherit; font: inherit; background: none; border: 0; border-radius: 8px; }
+button.rechnung-zeile { cursor: pointer; }
+button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--text); }
+.rechnung-zeile > span:last-child { display: inline-flex; align-items: center; gap: 4px; }
+.rechnung-zeile.fest > span:last-child { padding-right: 18px; }
 .rechnung-zwischen { font-weight: 600; color: var(--text-2); }
 .rechnung-zwischen b { color: var(--text); }
 .rechnung-zwischen b.pos { color: var(--good); } .rechnung-zwischen b.neg { color: var(--bad); }
@@ -384,6 +389,10 @@ svg [class*="f-"] { fill: var(--f); }
 .rechnung-ausblick li small { display: block; color: var(--text-3); font-size: 12.5px; }
 .rechnung-danach { text-align: right; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .rechnung-danach b { display: block; font-size: 16px; color: var(--good); font-variant-numeric: tabular-nums; }
+
+.kat-raus { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linie); }
+.kat-raus .frage-zeile > span { flex: 1 1 100%; }
+.blatt:has(.kat-raus .frage-zeile) .blatt-fuss { display: none; }
 
 /* Unterm Strich */
 .strich-zahl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 10px; }

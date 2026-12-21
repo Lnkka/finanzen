@@ -108,6 +108,15 @@ test('Verbinden über die Adresse', async () => {
   assert.match(await page.textContent('.rechnung .rechnung-frei'), /Frei verfügbar\s*-?[\d.]+,\d\d/);
   await page.click('.rechnung .rechnung-posten summary >> text=Feste Kosten');
   assert.ok((await page.locator('.rechnung .rechnung-posten[open] li').count()) > 0);
+  // Einen Posten antippen und aus dem Plan nehmen
+  await page.click('.rechnung .rechnung-posten summary >> text=Wichtiges');
+  await page.click('.rechnung button.rechnung-zeile:has-text("Claude/KI-Abo")');
+  await page.click('.blatt button:has-text("Aus dem Plan nehmen")');
+  assert.match(await page.textContent('.blatt .frage-zeile'), /Der Puffer steigt um 90,00/);
+  await page.click('.blatt .frage-zeile .btn.gefahr');
+  await bis(async () => { const z = (await blatt('Kategorien')).find((r) => r[0] === 'Claude/KI-Abo'); return z && Number(z[3]) === 0 && !z[4]; });
+  await page.waitForSelector('.blatt', { state: 'detached' });
+  await bis(async () => !(await page.textContent('.rechnung')).includes('Claude/KI-Abo'));
   await page.evaluate(() => { location.hash = 'start'; });
   await page.waitForSelector('.held');
   // Offline-Speicher ist bereit

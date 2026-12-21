@@ -39,6 +39,7 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
   const [hinweis, setHinweis] = useState(k ? k.hinweis : '');
   const [versucht, setVersucht] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
+  const [rausFrage, setRausFrage] = useState(false);
 
   const budgetRoh = text.trim() === '' ? 0 : zahlAusEingabe(text);
   const budget = budgetRoh !== null && budgetRoh >= 0 && budgetRoh <= 100000 ? budgetRoh : null;
@@ -66,6 +67,16 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
     } catch (e) { setLaeuft(false); }
   };
   const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); speichern(); } };
+  // Aus dem Plan nehmen: Budget 0, nicht mehr im Formular. Die Kategorie bleibt für alte Buchungen bestehen.
+  const imPlan = k && (k.budget > 0 || k.formular);
+  const rausnehmen = async () => {
+    if (laeuft) return;
+    setLaeuft(true);
+    try {
+      await kategorieSpeichern({ alt, name: '', typ: k.typ, budget: 0, formular: false, hinweis: (k.hinweis || '').trim() });
+      if (fertig) fertig(alt);
+    } catch (e) { setLaeuft(false); }
+  };
 
   return html`<div class=${'kat-formular' + (eingebettet ? ' eingebettet' : '')}>
     ${eingebettet ? html`<p class="kat-formular-titel"><${Icon} name="plus-circle" size=${18} />Neue Kategorie</p>` : null}
@@ -112,6 +123,18 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
       <input class="eingabe" maxlength="80" placeholder="z. B. wofür genau" value=${hinweis} onInput=${(e) => setHinweis(e.target.value)} onKeyDown=${enter} />
     </label>`}
 
+    ${k && !k.fest && !eingebettet ? html`<div class="kat-raus">
+      ${!imPlan ? html`<p class="leise-text"><b>Nicht im Plan.</b> Zum Wiederaufnehmen oben ein Budget eintragen und speichern.</p>`
+        : rausFrage ? html`<div class="frage-zeile" role="alert">
+            <span>„${alt}“ aus dem Plan nehmen? Das Budget wird 0 € und die Kategorie wird beim Eintragen nicht mehr angeboten.
+              ${k.typ !== 'Einnahme' && k.budget > 0 && m.planAktiv ? ` Der Puffer steigt um ${eur(k.budget)}.` : ''} Alte Buchungen behalten ihre Kategorie.</span>
+            <button type="button" class="btn gefahr" disabled=${laeuft} onClick=${rausnehmen}>${laeuft ? 'Wird gespeichert …' : 'Rausnehmen'}</button>
+            <button type="button" class="btn leise" disabled=${laeuft} onClick=${() => setRausFrage(false)}>Nein</button></div>`
+        : html`<button type="button" class="btn leise breit gefahr-text" onClick=${() => { setRausFrage(true); requestAnimationFrame(() => { const f = document.querySelector('.kat-raus .frage-zeile'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); }}>
+            <${Icon} name="trash" size=${18} />Aus dem Plan nehmen</button>`}
+    </div>` : null}
+    ${k && k.fest && !eingebettet ? html`<p class="leise-text kat-raus">Das Budget kommt aus dem Blatt Raten. Wenn die letzte Rate bezahlt ist, fällt es von selbst weg.</p>` : null}
+
     <div class=${eingebettet ? 'kat-formular-knoepfe' : 'blatt-fuss'}>
       ${abbrechen ? html`<button type="button" class="btn leise" disabled=${laeuft} onClick=${abbrechen}>Abbrechen</button>` : null}
       <button type="button" class=${'btn primaer' + (eingebettet ? '' : ' gross breit')} disabled=${laeuft} onClick=${speichern}>
@@ -152,7 +175,7 @@ export function KategorienBlatt({ m }) {
       <p class="gruppe-name"><span class=${'punkt f-' + PRIO_KLASSE[g.id]}></span>${g.id === 'Einnahme' ? 'Einnahmen' : PRIO_NAME[g.id] || g.text}</p>
       <ul>${g.liste.map((k) => html`<li><button class="kat-zeile-knopf" onClick=${() => oeffne({ art: 'katAendern', name: k.name })}>
         <span class="kat-zeile-name">${k.name}${k.topf ? html` <small>Topf</small>` : null}${k.hinweis ? html`<small class="kat-zeile-hinweis">${k.hinweis}</small>` : null}</span>
-        <span class="kat-zeile-betrag">${k.budget ? eur0(k.budget) : '–'}${k.formular ? null : html`<small>nicht im Formular</small>`}</span>
+        <span class="kat-zeile-betrag">${k.budget ? eur0(k.budget) : '–'}${!k.budget && !k.formular && k.typ !== 'Einnahme' ? html`<small>nicht im Plan</small>` : k.formular ? null : html`<small>nicht im Formular</small>`}</span>
         <${Icon} name="chevron" size=${18} />
       </button></li>`)}</ul>
     </section>`)}
