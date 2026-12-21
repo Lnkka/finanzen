@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText } from '../js/import.js';
+import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText, kontoFuerDatei } from '../js/import.js';
 
 const KOPF = 'Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie;Sender;Empfänger;Verwendungszweck';
 const zeile = (tag, text, bet, emp = '', zweck = '') => `${tag};${tag};Lastschrift;"${text}";${bet};EUR;DE00123;Sonstiges;;${emp};${zweck}`;
@@ -153,4 +153,22 @@ test('comdirect: Import mit Kontostand, vorgemerkten Umsätzen, Regeln und doppe
   const cb = plan({ text: [KOPF, zeile('16.12.2026', 'Test GmbH Rechnung', '-5,00', 'Test GmbH', 'Rechnung')].join('\n'), basis });
   assert.equal(cb.bank, 'commerzbank');
   assert.equal(cb.kontostand, null);
+});
+
+test('Teilen: passendes Konto zur Datei', () => {
+  const p = { bank: 'comdirect', neu: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
+  // Buchungen schon in einem Konto bekannt: dieses Konto
+  assert.deepEqual(kontoFuerDatei(p, [{ id: '', bank: 'commerzbank', ids: ['x'] }, { id: 'k2', bank: '', ids: ['a', 'b'] }], ''), { id: 'k2', grund: 'buchungen' });
+  // Mehr Treffer gewinnt
+  assert.equal(kontoFuerDatei(p, [{ id: '', ids: ['a'] }, { id: 'k2', ids: ['a', 'b', 'c'] }], '').id, 'k2');
+  // Gleich viele Treffer: dann entscheidet die Bank des letzten Imports
+  assert.deepEqual(kontoFuerDatei(p, [{ id: '', bank: 'commerzbank', ids: ['a'] }, { id: 'k2', bank: 'comdirect', ids: ['a'] }], ''), { id: 'k2', grund: 'bank' });
+  // Keine Treffer: Bank des letzten Imports
+  assert.deepEqual(kontoFuerDatei(p, [{ id: '', bank: 'commerzbank', ids: [] }, { id: 'k2', bank: 'comdirect', ids: [] }], ''), { id: 'k2', grund: 'bank' });
+  // Nichts bekannt oder Bank doppelt: das Konto, das vorn ist
+  assert.deepEqual(kontoFuerDatei(p, [{ id: '', ids: [] }, { id: 'k2', ids: [] }], 'k2'), { id: 'k2', grund: 'aktiv' });
+  assert.equal(kontoFuerDatei(p, [{ id: '', bank: 'comdirect' }, { id: 'k2', bank: 'comdirect' }], '').id, '');
+  // Nur ein Konto oder kaputte Datei: nichts wechseln
+  assert.equal(kontoFuerDatei(p, [{ id: 'k2', bank: 'comdirect', ids: ['a'] }], '').id, '');
+  assert.equal(kontoFuerDatei({ fehler: 'keinecsv' }, [{ id: '', ids: [] }, { id: 'k2', bank: 'comdirect' }], '').id, '');
 });

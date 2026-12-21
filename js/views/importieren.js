@@ -1,10 +1,10 @@
 // Kontoauszug (CSV von Commerzbank oder comdirect) importieren: Datei wählen, Vorschau prüfen, speichern.
-import { html, useState, useMemo, useRef } from '../lib.js';
-import { importBasis, importieren, navigiere, oeffne } from '../store.js';
+import { html, useState, useMemo, useRef, useEffect } from '../lib.js';
+import { importBasis, importieren, navigiere, oeffne, useZustand, setze, bankMerken } from '../store.js';
 import { Icon, Leer, konfetti } from '../ui.js';
 import { eur, eur0, datum, zahlAusEingabe, tageZwischen, zielKategorien } from '../logic.js';
 import { plan, gruppen as gruppenVon, fertig, dateiText } from '../import.js';
-import { Seitenkopf, PRIO_KLASSE } from './teile.js';
+import { Seitenkopf, PRIO_KLASSE, kontoName } from './teile.js';
 
 export function Import({ m }) {
   const [schritt, setSchritt] = useState('start'); // start | lesen | vorschau | senden | fertig
@@ -16,7 +16,10 @@ export function Import({ m }) {
   const [ziehen, setZiehen] = useState(false);
   const [alleZeigen, setAlleZeigen] = useState(false);
   const eingabe = useRef(null);
+  const z = useZustand();
   const letzteBank = m.buchungen.find((b) => b.quelle === 'Bank');
+  const kontoIndex = z.konten.findIndex((k) => k.id === z.konto);
+  const zielName = z.konten.length > 1 ? kontoName(z.konten[kontoIndex], kontoIndex) : '';
 
   const datei = async (file) => {
     if (!file) return;
@@ -46,6 +49,15 @@ export function Import({ m }) {
     }
   };
 
+  // Über „Teilen“ geschickte Datei gleich einlesen
+  useEffect(() => {
+    if (!z.geteilt || schritt === 'lesen' || schritt === 'senden') return;
+    const f = z.geteilt;
+    setze({ geteilt: null });
+    setP(null); setErgebnis(null); setAlleZeigen(false);
+    datei(f);
+  }, [z.geteilt]);
+
   const gruppen = useMemo(() => (p ? gruppenVon(p) : []), [p]);
   const kontoWert = konto.trim() ? zahlAusEingabe(konto) : null;
   const kontoFalsch = konto.trim() !== '' && kontoWert === null;
@@ -56,7 +68,8 @@ export function Import({ m }) {
     setSchritt('senden');
     try {
       const info = await importieren({ zeilen: f.zeilen, zusammen: p.zusammen, regeln: f.regeln, kontostand: kontoWert, zugeordnet: f.zugeordnet });
-      setErgebnis({ ...info, offenGeblieben: f.zeilen.filter((z) => z.kategorie === 'Unbekannt').length });
+      bankMerken(p.bank);
+      setErgebnis({ ...info, offenGeblieben: f.zeilen.filter((x) => x.kategorie === 'Unbekannt').length });
       setSchritt('fertig');
       if (info.neu) konfetti(0.8);
     } catch (e) {
@@ -93,6 +106,7 @@ export function Import({ m }) {
       </section>` : null}
 
     ${schritt === 'vorschau' || schritt === 'senden' ? html`
+      ${zielName ? html`<p class="import-ziel"><${Icon} name="info" size=${16} /><span>${p.bank === 'comdirect' ? 'comdirect' : 'Commerzbank'}-Auszug · wird in <b>${zielName}</b> importiert</span></p>` : null}
       <div class="kennzahlen">
         <div class="kennzahl"><span>Neu</span><b>${p.neu.length}</b><small>Buchungen</small></div>
         <div class="kennzahl"><span>Schon da</span><b>${p.doppelt}</b><small>werden übersprungen</small></div>

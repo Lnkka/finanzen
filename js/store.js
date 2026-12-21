@@ -4,6 +4,7 @@ import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, Serv
 import { heuteIso, neueId, spielstand, eur } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
+import { plan, dateiText, kontoFuerDatei } from './import.js';
 
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
 
@@ -36,6 +37,7 @@ export const zustand = {
   overlay: null,
   design: lies(SCHLUESSEL.design, 'auto'),
   installieren: null,
+  geteilt: null,
   route: 'start'
 };
 if (zustand.verbindung && zustand.verbindung.demo) zustand.daten = null;
@@ -303,6 +305,47 @@ export const kategorieSpeichern = mitToast(async (d) => {
   return info;
 });
 export const importBasis = mitToast(async () => aktion('importBasis', {}));
+
+/** Merkt sich, von welcher Bank der letzte Import dieses Kontos kam (für „Teilen“ mit mehreren Konten). */
+export function bankMerken(bank) {
+  if (!bank || istDemo()) return;
+  const alt = zustand.konten.find((k) => k.id === zustand.konto);
+  if (!alt || alt.bank === bank) return;
+  const konten = zustand.konten.map((k) => (k.id === zustand.konto ? { ...k, bank } : k));
+  schreib(SCHLUESSEL.konten, konten);
+  setze({ konten });
+}
+
+/** Holt eine über „Teilen“ geschickte Datei ab, wählt das passende Konto und öffnet den Import. */
+export async function geteiltAnnehmen() {
+  let datei = null;
+  try {
+    const c = await caches.open('geteilt');
+    const r = await c.match('./geteilt');
+    if (r) {
+      await c.delete('./geteilt');
+      datei = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'auszug.csv'), { type: 'text/csv' });
+    }
+  } catch (e) { datei = null; }
+  if (!datei) {
+    toast({ ton: 'bad', text: 'Die geteilte Datei ist nicht angekommen. Wähl sie hier bitte über „Datei auswählen“ aus.', dauer: 7000 });
+    navigiere('import');
+    return;
+  }
+  if (zustand.konten.length > 1) {
+    try {
+      const p = plan({ text: await dateiText(datei), basis: {} });
+      const konten = zustand.konten.map((k) => {
+        const d = lies(kontoKey('daten', k.id), null) || {};
+        return { id: k.id, bank: k.bank || '', ids: [...(d.buchungen || []), ...(d.unbekannt || [])].map((b) => b && b.id).filter(Boolean) };
+      });
+      const wahl = kontoFuerDatei(p, konten, zustand.konto);
+      if (wahl.id !== zustand.konto) kontoWechseln(wahl.id);
+    } catch (e) { /* dann bleibt das Konto, das vorn ist */ }
+  }
+  setze({ geteilt: datei });
+  navigiere('import');
+}
 export const importieren = mitToast(async (daten) => {
   const info = await aktion('importieren', daten);
   vibriere(20);

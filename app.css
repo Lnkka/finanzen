@@ -164,6 +164,7 @@ main { display: block; padding: calc(14px + env(safe-area-inset-top)) 16px calc(
 .karten-kopf.zwischen { justify-content: space-between; }
 .karten-kopf.zwischen .karten-titel { margin: 0; }
 .leise-text { color: var(--text-2); font-size: 14px; line-height: 1.5; margin-top: 6px; }
+.import-ziel { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--brand-hell); color: var(--brand-text); font-size: 14px; }
 .hinweis-klein { display: flex; align-items: flex-start; gap: 8px; color: var(--text-3); font-size: 13px; margin-top: 12px; line-height: 1.45; }
 .hinweis-klein .ic { margin-top: 1px; }
 .raster-2 { display: grid; gap: 14px; align-items: start; }

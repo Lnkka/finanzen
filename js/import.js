@@ -214,3 +214,24 @@ export async function dateiText(file) {
   if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf);
   return text;
 }
+
+/**
+ * Welches Konto passt zu einer Datei? konten: [{ id, bank, ids }] mit den Buchungs-Kennungen,
+ * die das Gerät von diesem Konto kennt. Zuerst zählt, in welchem Konto Buchungen der Datei schon
+ * stehen, dann die Bank des letzten Imports, sonst bleibt das Konto, das gerade vorn ist.
+ */
+export function kontoFuerDatei(p, konten, aktiv) {
+  if (!p || p.fehler || !Array.isArray(konten) || konten.length < 2) return { id: aktiv, grund: 'aktiv' };
+  const ids = (p.neu || []).map((z) => z.id);
+  let best = null, bestTreffer = 0, gleich = false;
+  for (const k of konten) {
+    const bekannt = k.ids instanceof Set ? k.ids : new Set(k.ids || []);
+    let treffer = 0;
+    for (const id of ids) if (bekannt.has(id)) treffer++;
+    if (treffer > bestTreffer) { best = k; bestTreffer = treffer; gleich = false; } else if (treffer && treffer === bestTreffer) gleich = true;
+  }
+  if (best && !gleich) return { id: best.id, grund: 'buchungen' };
+  const mitBank = konten.filter((k) => k.bank && k.bank === p.bank);
+  if (mitBank.length === 1) return { id: mitBank[0].id, grund: 'bank' };
+  return { id: aktiv, grund: 'aktiv' };
+}

@@ -2,7 +2,7 @@
 import { html, render, useMemo, useEffect } from './lib.js';
 import {
   zustand, setze, useZustand, laden, aktualisierenWennAlt, abarbeiten, oeffne, schliesse, navigiere, toast, toastZu,
-  verbindungUebernehmen, wendeDesignAn, trennen, kontoWechseln
+  verbindungUebernehmen, wendeDesignAn, trennen, kontoWechseln, geteiltAnnehmen
 } from './store.js';
 import { modell, heuteIso, eur0 } from './logic.js';
 import { Icon, Blatt, Leer } from './ui.js';
@@ -217,6 +217,9 @@ function starten() {
   einrichtungslink();
   let direktEintragen = false;
   if (location.hash === '#eintragen') { direktEintragen = true; history.replaceState(null, '', location.pathname + location.search + '#start'); }
+  // Über „Teilen“ geöffnet: Die Datei liegt im Offline-Speicher bereit
+  const geteilt = new URLSearchParams(location.search).has('geteilt');
+  if (geteilt) history.replaceState(null, '', location.pathname + '#import');
   setze({ route: routeAusHash() });
 
   render(html`<${App} />`, document.getElementById('app'));
@@ -225,6 +228,7 @@ function starten() {
 
   if (zustand.verbindung) laden({ still: !!zustand.daten });
   if (direktEintragen && zustand.verbindung) oeffne('eintragen');
+  if (geteilt && zustand.verbindung) geteiltAnnehmen();
 
   addEventListener('hashchange', () => {
     if (location.hash.startsWith('#verbinden=')) { einrichtungslink(); setze({ route: 'start' }); return; }

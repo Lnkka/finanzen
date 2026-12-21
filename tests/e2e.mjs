@@ -246,6 +246,8 @@ test('Import: echte Datei ohne Neues, dann neue Zeilen mit Zuordnung und Zusamme
   assert.match(fertig, /2 Buchungen importiert/);
   assert.match(fertig, /1 deiner Einträge mit der Bank verbunden/);
   assert.match(fertig, /1 neue Regeln gemerkt/);
+  // Die App merkt sich die Bank dieses Kontos (für „Teilen“ mit mehreren Konten)
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('fz.konten'))))[0].bank, 'commerzbank');
 
   const b = await blatt('Buchungen');
   const handy = b.filter((r) => ohneApo(r[9]) === handyId);
@@ -411,6 +413,36 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   await p3.waitForSelector('.konto-reiter');
   assert.equal(await p3.locator('.konto-reiter [role=tab]').count(), 2);
   await ctx3.close();
+
+  // Teilen: eine comdirect-Datei landet im Konto, das zuletzt comdirect importiert hat, auch wenn gerade das andere vorn ist
+  await page.click('.konto-reiter [role=tab] >> nth=0');
+  await page.waitForSelector('.urlaub-mini');
+  await page.evaluate(() => {
+    const k = JSON.parse(localStorage.getItem('fz.konten'));
+    k[0].bank = 'commerzbank'; k[1].bank = 'comdirect';
+    localStorage.setItem('fz.konten', JSON.stringify(k));
+  });
+  const comdirect = ['"Umsätze Girokonto";"Zeitraum: 30 Tage";', '"Neuer Kontostand";"1.234,56 EUR";', '',
+    '"Buchungstag";"Wertstellung (Valuta)";"Vorgang";"Buchungstext";"Umsatz in EUR";',
+    '"18.12.2026";"18.12.2026";"Kartenverfügung";" Buchungstext: TESTMARKT TEILEN Ref. T1/1";"-12,34";', ''].join('\r\n');
+  const status = await page.evaluate(async (text) => {
+    const fd = new FormData();
+    fd.append('datei', new File([text], 'umsaetze_test.csv', { type: 'text/csv' }));
+    const r = await fetch('./teilen', { method: 'POST', body: fd });
+    const abgelegt = await (await caches.open('geteilt')).match('./geteilt');
+    return { ok: r.ok, umgeleitet: r.redirected, abgelegt: abgelegt ? await abgelegt.text() : '' };
+  }, comdirect);
+  assert.ok(status.ok && status.abgelegt.includes('TESTMARKT TEILEN'), JSON.stringify(status).slice(0, 200));
+  await page.goto(BASIS + '?geteilt=1#import');
+  await page.waitForSelector('.import-ziel');
+  assert.match(await page.textContent('.import-ziel'), /comdirect-Auszug · wird in Haushalt importiert/);
+  assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
+  assert.ok(!page.url().includes('geteilt'), 'Adresse aufgeräumt');
+  assert.equal(await page.inputValue('.seite.import input[inputmode=decimal]'), '1234,56');
+  // Ohne Datei: verständlicher Hinweis statt Absturz
+  await page.goto(BASIS + '?geteilt=1#import');
+  await toastMit(/nicht angekommen/);
+  assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
 
   // Haushaltskonto auf diesem Gerät wieder trennen: das erste Konto bleibt
   await page.evaluate(() => { location.hash = 'mehr'; });
