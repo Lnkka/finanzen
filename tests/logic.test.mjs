@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation, ueberzogen, antwortVeraltet, hinweiseBauen
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -421,4 +421,44 @@ test('Was bleibt übrig: Einkommen, feste Kosten, Grundbedarf, frei verfügbar, 
   assert.deepEqual(r.ausblick.map((a) => [a.name, a.freiDanach]), [['Kredit', 510], ['Handy', 560]]);
   // Ohne aktiven Plan zählen die eingestellten Budgets
   assert.equal(kalkulation({ kategorien: kategorien.map((k) => ({ ...k, plan_budget: 0 })), eingabe, katListe, einnahmenPlan: 0, raten: [], heute: '2026-12-21', planAktiv: false }).frei, 360);
+});
+
+test('Unterm Strich: Ausgaben aus einem Topf belasten den Monat nur mit dem Monatsbetrag (wie der Puffer)', () => {
+  const kategorien = [
+    { kategorie: 'Miete', typ: 'Muss', plan_budget: 600, ist: 600 },
+    { kategorie: 'Apotheke', typ: 'Muss', plan_budget: 145, ist: 199.6, topf: 'Ja' }
+  ];
+  const s = untermStrich({ kategorien, einnahmen: 1000, einnahmenPlan: 1000 });
+  assert.equal(s.ausgabenErw, 745);
+  assert.equal(s.ausgabenBisher, 799.6);
+  assert.equal(s.gesamt, 255);
+});
+
+test('Überzogene Kategorien: sortiert, Summe, klein unter 10 €, ein Hinweis statt zwei', () => {
+  const k = (kategorie, ist, plan_budget, status) => ({ kategorie, ist, plan_budget, status, typ: 'Wunsch', rest: plan_budget - ist });
+  const kats = [k('A', 34.97, 30, 'drüber'), k('B', 156.64, 100, 'drüber'), k('C', 27.98, 0, 'ungeplant'), k('D', 5, 20, 'im Rahmen')];
+  const u = ueberzogen(kats);
+  assert.deepEqual(u.liste.map((x) => [x.name, x.zuViel, x.klein]), [['B', 56.64, false], ['C', 27.98, false], ['A', 4.97, true]]);
+  assert.equal(u.summe, 89.59);
+  assert.equal(ueberzogen([kats[3]]), null);
+  const basis = { d: { kz: {} }, heute: '2026-12-21', offene: 0, buchungen: [] };
+  const h = hinweiseBauen({ ...basis, kategorien: kats, frei: -12, planAktiv: true });
+  assert.equal(h.length, 1);
+  assert.equal(h[0].art, 'ueber');
+  assert.equal(h[0].frei, -12);
+  // Über dem Plan ohne überzogene Kategorie (z. B. weniger Einnahmen): eigener Hinweis
+  assert.match(hinweiseBauen({ ...basis, kategorien: [kats[3]], frei: -12, planAktiv: true })[0].text, /über dem Plan/);
+  // Vor dem Planstart gibt es keine Budgets, also auch nichts über Budget
+  assert.deepEqual(hinweiseBauen({ ...basis, kategorien: kats, frei: 5, planAktiv: false }), []);
+});
+
+test('Ältere Antwort überschreibt keinen neueren Stand', () => {
+  const st = (t) => ({ stand: '2026-12-22T' + t });
+  assert.equal(antwortVeraltet(st('10:00:00'), st('10:00:03')), true);
+  assert.equal(antwortVeraltet(st('10:00:03'), st('10:00:03')), false);
+  assert.equal(antwortVeraltet(st('10:00:05'), st('10:00:03')), false);
+  // Zeitumstellung: eine Stunde „zurück“ ist trotzdem neu
+  assert.equal(antwortVeraltet(st('02:10:00'), st('03:05:00')), false);
+  assert.equal(antwortVeraltet({}, st('10:00:03')), false);
+  assert.equal(antwortVeraltet(st('10:00:03'), null), false);
 });

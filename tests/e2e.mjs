@@ -108,6 +108,12 @@ test('Verbinden über die Adresse', async () => {
   assert.match(await page.textContent('.rechnung .rechnung-frei'), /Frei verfügbar\s*-?[\d.]+,\d\d/);
   await page.click('.rechnung .rechnung-posten summary >> text=Feste Kosten');
   assert.ok((await page.locator('.rechnung .rechnung-posten[open] li').count()) > 0);
+  // Aufgeklappt bleibt aufgeklappt, auch wenn im Hintergrund aktualisiert wird
+  const standVorher = await page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).stand);
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.querySelector('.sync').click());
+  await bis(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).stand)) !== standVorher);
+  assert.ok((await page.locator('.rechnung .rechnung-posten[open] li').count()) > 0, 'Liste bleibt offen');
   // Einen Posten antippen und aus dem Plan nehmen
   await page.click('.rechnung .rechnung-posten summary >> text=Wichtiges');
   await page.click('.rechnung button.rechnung-zeile:has-text("Claude/KI-Abo")');
@@ -159,6 +165,33 @@ test('Offline eintragen, offline neu starten, danach automatisch übertragen', a
   assert.equal(z.length, 1);
   assert.equal(ohneApo(z[0][9]), w[0].id);
   assert.equal(z[0][6], 'offen');
+});
+
+test('Späte alte Antwort: ein frischer Eintrag verschwindet nicht wieder', async () => {
+  await feiernWeg();
+  // „laden“ wird sofort beantwortet, die Antwort kommt aber erst nach dem Eintrag an
+  let los, gehalten = 0;
+  const tor = new Promise((r) => { los = r; });
+  const halten = async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').a !== 'laden') return route.continue();
+    const antwort = await route.fetch();
+    gehalten++;
+    await tor;
+    return route.fulfill({ response: antwort });
+  };
+  await page.route('**/macros/**', halten);
+  await page.evaluate(() => { location.hash = 'mehr'; });
+  await page.click('text=Jetzt aktualisieren');
+  await bis(async () => gehalten > 0);
+  await new Promise((r) => setTimeout(r, 1100)); // der Stand hat Sekunden-Auflösung
+  await eintragen('5,43', 0);
+  await bis(async () => (await warte()).length === 0 && (await handyZeilen(5.43)).length === 1);
+  los();
+  await page.waitForTimeout(400);
+  const da = () => page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).buchungen.some((b) => Math.abs(b.betrag + 5.43) < 0.001));
+  assert.equal(await da(), true, 'Eintrag ist noch da');
+  await page.unroute('**/macros/**', halten);
+  await page.evaluate(() => { location.hash = 'start'; });
 });
 
 test('Tabelle beschäftigt: Eintrag bleibt in der Warteschlange und geht später durch', async () => {

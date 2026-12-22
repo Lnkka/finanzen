@@ -125,8 +125,8 @@ function Overlay({ o, m }) {
     case 'kategorie': return blatt(o.name, html`<${KategorieBlatt} m=${m} name=${o.name} />`);
     case 'zuordnen': return blatt('Zuordnen', html`<${ZuordnenBlatt} m=${m} />`);
     case 'kategorien': return blatt('Kategorien', html`<${KategorienBlatt} m=${m} />`);
-    case 'katNeu': return blatt('Neue Kategorie', html`<${KatNeuBlatt} m=${m} />`);
-    case 'katAendern': return blatt(o.name, html`<${KatAendernBlatt} m=${m} name=${o.name} />`);
+    case 'katNeu': return blatt('Neue Kategorie', html`<${KatNeuBlatt} m=${m} zurueck=${o.zurueck} />`);
+    case 'katAendern': return blatt(o.name, html`<${KatAendernBlatt} m=${m} name=${o.name} zurueck=${o.zurueck} />`);
     case 'ziel': return blatt('Urlaubsziel', html`<${ZielBlatt} m=${m} />`);
     case 'kaufcheck': return blatt('Kauf-Check', html`<${KaufCheckBlatt} m=${m} />`);
     case 'geraet': return blatt('Gerät verbinden', html`<${GeraetBlatt} />`);

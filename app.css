@@ -361,6 +361,8 @@ svg [class*="f-"] { fill: var(--f); }
 .hinweis.ton-info { background: var(--brand-hell); }
 
 /* Was bleibt übrig? */
+.rechnung > .leise-text { margin-bottom: 10px; }
+.rechnung-unter + .rechnung-liste, .rechnung-ausblick ul { margin-top: 6px; }
 .rechnung-liste { display: grid; }
 .rechnung-posten summary, .rechnung-zwischen, .rechnung-frei { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--linie); font-variant-numeric: tabular-nums; }
 .rechnung-posten summary { cursor: pointer; list-style: none; }
@@ -436,6 +438,31 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .eingaenge-summe { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
 .eingaenge-summe b { font-size: 18px; font-weight: 800; }
 .eingaenge-extra { margin: 10px 0 0; font-size: 13.5px; }
+
+/* Kategorien über Budget */
+.ueber { padding: 4px 0 2px; }
+.ueber-kopf { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
+.ueber-kopf h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.ueber-kopf span { font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ueber-kopf b { color: var(--bad); }
+.ueber-liste { list-style: none; margin: 0; padding: 0; }
+.ueber-liste li + li { border-top: 1px solid var(--linie); }
+.ueber-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(112px, auto); align-items: center; gap: 6px 12px; width: calc(100% + 16px); margin: 0 -8px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; font-variant-numeric: tabular-nums; }
+.ueber-zeile:hover { background: var(--karte-2); }
+.ueber-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ueber-betrag { font-size: 16px; font-weight: 800; color: var(--bad); justify-self: end; }
+.ueber-zeile.klein .ueber-betrag { color: var(--warn); }
+.ueber-info { font-size: 13px; color: var(--text-3); justify-self: end; white-space: nowrap; }
+.ueber-balken { display: block; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bad); }
+.ueber-balken i { display: block; height: 100%; background: color-mix(in srgb, var(--text-3) 45%, var(--karte)); border-right: 2px solid var(--karte); }
+.ueber-zeile.klein .ueber-balken { background: var(--warn-f); }
+.kat-zeile .ueber-balken { margin: 7px 0 6px; }
+.ueber-mehr { margin: 2px 0 0; }
+.ueber-mehr .ic { transition: transform .2s; } .ueber-mehr .ic.runter { transform: rotate(90deg); } .ueber-mehr .ic.hoch { transform: rotate(-90deg); }
+.ueber-fazit { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.4; }
+.ueber-fazit .ic { margin-top: 1px; flex: none; }
+.ueber-fazit.ton-good { background: var(--good-hell); } .ueber-fazit.ton-good .ic, .ueber-fazit.ton-good b { color: var(--good); }
+.ueber-fazit.ton-bad { background: var(--bad-hell); } .ueber-fazit.ton-bad .ic, .ueber-fazit.ton-bad b { color: var(--bad); }
 
 .urlaub-mini { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; color: var(--text); }
 .urlaub-mini:hover { border-color: color-mix(in srgb, var(--sun) 45%, transparent); }

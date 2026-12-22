@@ -88,10 +88,10 @@ export function gruss(jetzt = new Date()) {
   return 'Gute Nacht';
 }
 
-/** "12,50", "12.5", "1.234,56", "7" → Zahl. Gibt null bei ungültiger Eingabe. */
 /** Erlaubte Namen für eigene Kategorien (wie im Server-Skript): keine Zeichen, die Tabellen-Formeln als Suchmuster lesen. */
 export const katNameOk = (s) => /^[\p{L}\p{N}][\p{L}\p{N} &\/.,()+'-]{1,39}$/u.test(String(s || ''));
 
+/** "12,50", "12.5", "1.234,56", "7" → Zahl. Gibt null bei ungültiger Eingabe. */
 export function betragAusEingabe(text) {
   let s = String(text || '').replace(/[\s€]/g, '').replace(/[.,]$/, ''); // "12," beim Tippen zählt als 12
   if (!s) return null;
@@ -416,14 +416,15 @@ export function kalkulation({ kategorien, eingabe, katListe, einnahmenPlan, rate
 /**
  * Was am Ende des Budgetmonats übrig bleibt, wenn ab jetzt jedes Budget eingehalten wird:
  * erwartete Einnahmen (mindestens der Plan) minus Ausgaben (je Kategorie das Budget oder,
- * wenn schon mehr ausgegeben ist, das Ausgegebene). Davon geht der feste Betrag in die Urlaubskasse.
+ * wenn schon mehr ausgegeben ist, das Ausgegebene; bei Töpfen der Monatsbetrag). Davon geht der feste Betrag in die Urlaubskasse.
  * Dazu die Ergebnisse der letzten abgeschlossenen Monate zum Vergleich.
  */
 export function untermStrich({ kategorien, einnahmen, einnahmenPlan, urlaubIst = 0, urlaubFest = 0, verlauf = [] }) {
   const r2 = (v) => Math.round(v * 100) / 100;
   const aus = (kategorien || []).filter((k) => ['Muss', 'Wichtig', 'Wunsch', 'Prüfen'].includes(k.typ));
   const ausgabenBisher = r2(aus.reduce((s, k) => s + zahlOder0(k.ist), 0));
-  const ausgabenErw = r2(aus.reduce((s, k) => s + Math.max(zahlOder0(k.ist), zahlOder0(k.plan_budget)), 0));
+  // Töpfe: Zurückgelegt wird immer der Monatsbetrag. Größere Ausgaben zahlt der Topf, nicht dieser Monat (wie „Puffer im Plan“)
+  const ausgabenErw = r2(aus.reduce((s, k) => s + (k.topf === 'Ja' ? zahlOder0(k.plan_budget) : Math.max(zahlOder0(k.ist), zahlOder0(k.plan_budget))), 0));
   const einnahmenErw = r2(Math.max(zahlOder0(einnahmen), zahlOder0(einnahmenPlan)));
   const gesamt = r2(einnahmenErw - ausgabenErw);
   const urlaub = r2(Math.max(zahlOder0(urlaubIst), zahlOder0(urlaubFest)));
@@ -509,15 +510,23 @@ export function wirkung(m, kategorie, betrag) {
   return { art: 'budget', ton, nach, puffer, proTagNach, k };
 }
 
+/** Kategorien über Budget (oder ohne Budget), größte Überschreitung zuerst. Unter 10 € gilt als klein. */
+export function ueberzogen(kategorien) {
+  const liste = (kategorien || []).filter((k) => k.status === 'drüber' || k.status === 'ungeplant')
+    .map((k) => {
+      const zuViel = Math.round((k.ist - k.plan_budget) * 100) / 100;
+      return { name: k.kategorie, ist: k.ist, budget: k.plan_budget, zuViel, klein: zuViel < 10 };
+    }).filter((x) => x.zuViel > 0).sort((a, b) => b.zuViel - a.zuViel);
+  return liste.length ? { liste, summe: Math.round(liste.reduce((s, x) => s + x.zuViel, 0) * 100) / 100 } : null;
+}
+
 export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, planAktiv }) {
   const kz = d.kz || {};
   const out = [];
-  if (planAktiv && frei < 0) out.push({ ton: 'bad', text: `Du liegst ${eur(-frei)} über dem Plan. Bis zum Geldeingang nur noch das Nötigste.`, ziel: 'budget' });
-  const ueber = kategorien.filter((k) => k.status === 'drüber' || k.status === 'ungeplant').sort((a, b) => a.rest - b.rest);
-  if (ueber.length) {
-    const namen = ueber.slice(0, 3).map((k) => `${k.kategorie} (+${eur0(-k.rest)})`).join(', ');
-    out.push({ ton: 'bad', text: `${ueber.length === 1 ? 'Eine Kategorie' : ueber.length + ' Kategorien'} über Budget: ${namen}${ueber.length > 3 ? ' …' : ''}`, ziel: 'budget' });
-  }
+  // Überzogene Kategorien: eigene Darstellung mit einer Zeile je Kategorie, die größte Überschreitung zuerst
+  const ueber = planAktiv ? ueberzogen(kategorien) : null;
+  if (ueber) out.push({ art: 'ueber', ton: 'bad', ...ueber, frei });
+  else if (planAktiv && frei < 0) out.push({ ton: 'bad', text: `Du liegst ${eur(-frei)} über dem Plan. Bis zum Geldeingang nur noch das Nötigste.`, ziel: 'budget' });
   const unbekannt = (d.unbekannt || []).length;
   if (unbekannt) out.push({ ton: 'warn', text: `${unbekannt === 1 ? 'Eine Buchung hat' : unbekannt + ' Buchungen haben'} noch keine Kategorie.`, ziel: 'zuordnen', knopf: 'Zuordnen' });
   const abgleich = (kz.kontostand_bank && kz.kontostand_bank.t) || '';
@@ -564,6 +573,17 @@ export function abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand }
     return { ...aktuell, sockel, vorschlag: kontostand, vorab: vorab(aktuell.monat), spaet: false };
   }
   return null;
+}
+
+/**
+ * Ist eine Antwort älter als der Stand, den die App schon zeigt? Das passiert, wenn „laden“ vor einem
+ * Eintrag losgeschickt wurde, aber erst danach ankommt. Nur bis 2 Minuten: Bei der Zeitumstellung
+ * im Herbst springt die Uhr eine Stunde zurück, dann gilt trotzdem die neue Antwort.
+ */
+export function antwortVeraltet(neu, gezeigt) {
+  if (!neu || !gezeigt || !neu.stand || !gezeigt.stand) return false;
+  const diff = Date.parse(gezeigt.stand) - Date.parse(neu.stand);
+  return diff > 0 && diff <= 120000;
 }
 
 /** Kategorien fürs Eintragen: die häufigsten zuerst. */

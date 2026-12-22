@@ -27,7 +27,7 @@ export function BuchungZeile({ b, m, kompakt }) {
   const typ = typVon(m, b.kategorie);
   const eigen = b.quelle === 'Handy';
   const titel = eigen ? (b.zweck || b.kategorie) : b.wer;
-  const unter = eigen ? `${b.kategorie} · selbst eingetragen` : `${b.kategorie || 'ohne Kategorie'}${b.zweck ? ' · ' + b.zweck : ''}`;
+  const unter = eigen ? (b.zweck ? `${b.kategorie} · selbst eingetragen` : 'selbst eingetragen') : `${b.kategorie || 'ohne Kategorie'}${b.zweck ? ' · ' + b.zweck : ''}`;
   return html`<li class="buchung">
     <button class="buchung-knopf" onClick=${() => oeffne({ art: 'buchung', id: b.id })} aria-label=${`${titel}, ${eur(b.betrag)}, ${b.kategorie}`}>
       <span class=${'buchung-punkt f-' + (PRIO_KLASSE[typ] || 'neutral')} aria-hidden="true">

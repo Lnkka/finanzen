@@ -133,7 +133,7 @@ function AbschlussKarte({ m }) {
 function Hinweise({ m }) {
   return html`<section class="karte">
     <h2 class="karten-titel">Darauf achten</h2>
-    ${m.hinweise.length ? html`<ul class="hinweise">${m.hinweise.map((h) => html`<li>
+    ${m.hinweise.length ? html`<ul class="hinweise">${m.hinweise.map((h) => h.art === 'ueber' ? html`<li key="ueber"><${Ueberzogen} h=${h} m=${m} /></li>` : html`<li>
       <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
         <span class="hinweis-punkt" aria-hidden="true"></span>
         <span class="hinweis-text">${h.text}</span>
@@ -143,6 +143,35 @@ function Hinweise({ m }) {
         ? html`<p class="leise-text">Keine Warnungen. Die Bankdaten reichen aber nur bis ${datumKurz(m.letzteBank)}, nach dem nächsten Import siehst du den echten Stand.</p>`
         : html`<p class="alles-gut"><${Icon} name="check" size=${20} />Alles im grünen Bereich.</p>`}
   </section>`;
+}
+
+// Kategorien über Budget: eine Zeile je Kategorie, die größte Überschreitung zuerst
+const UEBER_ZEIGEN = 3;
+function Ueberzogen({ h, m }) {
+  const [alle, setAlle] = useState(false);
+  // Eine einzelne weitere Zeile lohnt keinen Knopf
+  const kurz = h.liste.length > UEBER_ZEIGEN + 1 && !alle;
+  const zeigen = kurz ? h.liste.slice(0, UEBER_ZEIGEN) : h.liste;
+  const rest = h.liste.length - UEBER_ZEIGEN;
+  return html`<div class="ueber">
+    <div class="ueber-kopf">
+      <h3>${h.liste.length === 1 ? 'Eine Kategorie' : `${h.liste.length} Kategorien`} über Budget</h3>
+      ${h.liste.length > 1 ? html`<span>zusammen <b>${eur0(h.summe)}</b></span>` : null}
+    </div>
+    <ul class="ueber-liste">${zeigen.map((x) => html`<li key=${x.name}>
+      <button class=${'ueber-zeile' + (x.klein ? ' klein' : '')} onClick=${() => oeffne({ art: 'kategorie', name: x.name })}
+        aria-label=${`${x.name}: ${eur0(x.zuViel)} zu viel, ${eur0(x.ist)} ${x.budget > 0 ? `von ${eur0(x.budget)}` : 'ausgegeben, nichts eingeplant'}`}>
+        <span class="ueber-name">${x.name}</span>
+        <b class="ueber-betrag">+${eur0(x.zuViel)}</b>
+        <span class="ueber-balken" aria-hidden="true">${x.budget > 0 ? html`<i style=${`width:${(x.budget / x.ist * 100).toFixed(1)}%`}></i>` : null}</span>
+        <small class="ueber-info">${x.budget > 0 ? `${eur0(x.ist)} von ${eur0(x.budget)}` : 'nicht eingeplant'}</small>
+      </button></li>`)}</ul>
+    ${h.liste.length > UEBER_ZEIGEN + 1 ? html`<button class="text-knopf ueber-mehr" aria-expanded=${alle} onClick=${() => setAlle(!alle)}>
+      ${alle ? 'Weniger zeigen' : `${rest} weitere zeigen`}<${Icon} name="chevron" size=${16} klasse=${alle ? 'hoch' : 'runter'} /></button>` : null}
+    <p class=${'ueber-fazit ' + (h.frei < 0 ? 'ton-bad' : 'ton-good')}><${Icon} name=${h.frei < 0 ? 'alert' : 'check'} size=${17} />
+      <span>${h.frei < 0 ? html`Dein Puffer reicht dafür nicht: <b>${eur0(-h.frei)}</b> über dem Plan. Bis ${datumKurz(m.monatEnde)} nur noch das Nötigste.`
+        : html`Dein Puffer fängt das auf. Es bleiben noch <b>${eur0(h.frei)}</b>.`}</span></p>
+  </div>`;
 }
 
 // Was am Monatsende übrig bleibt, wenn das Budget hält, und wie es die letzten Monate war
@@ -155,10 +184,10 @@ function UntermStrich({ m }) {
       <h2 class="karten-titel" id="strich-titel">Unterm Strich</h2>
       <span class="leise-text">Monat bis ${datumKurz(m.monatEnde)}</span>
     </div>
-    <p class="strich-zahl"><b>${eur0(s.gesamt)}</b> <span>bleiben am Monatsende, wenn du im Budget bleibst</span></p>
+    <p class="strich-zahl"><b>${eur0(Math.abs(s.gesamt))}</b> <span>${s.gesamt < 0 ? 'fehlen am Monatsende, auch wenn du ab jetzt im Budget bleibst' : 'bleiben am Monatsende, wenn du im Budget bleibst'}</span></p>
     <div class="strich-aufteilung">
-      ${s.urlaub > 0 ? html`<span class="strich-teil urlaub"><${Icon} name="sun" size=${15} />${eur0(Math.min(s.urlaub, Math.max(0, s.gesamt)))} Urlaubskasse</span>` : null}
-      <span class=${'strich-teil' + (s.rest < 0 ? ' minus' : '')}>${s.rest < 0 ? `${eur0(-s.rest)} fehlen` : `${eur0(s.rest)} Puffer`}</span>
+      ${s.urlaub > 0 && s.gesamt > 0 ? html`<span class="strich-teil urlaub"><${Icon} name="sun" size=${15} />${eur0(Math.min(s.urlaub, Math.max(0, s.gesamt)))} Urlaubskasse</span>` : null}
+      <span class=${'strich-teil' + (s.rest < 0 ? ' minus' : '')}>${s.rest < 0 ? `${eur0(-s.rest)} über dem Plan` : `${eur0(s.rest)} Puffer`}</span>
     </div>
     ${knapp ? html`<p class="hinweis-klein warn"><${Icon} name="info" size=${16} />So reicht es diesen Monat nicht für die volle Urlaubskasse. Spar bei den Wunsch-Ausgaben.</p>` : null}
     <dl class="strich-rechnung">

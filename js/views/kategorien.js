@@ -169,11 +169,11 @@ export function KategorienBlatt({ m }) {
   const liste = (m.katListe || Object.keys(m.typen || {}).map((n) => katInfo(m, n))).filter(Boolean);
   const gruppen = KAT_TYPEN.map((t) => ({ ...t, liste: liste.filter((k) => k.typ === t.id) })).filter((g) => g.liste.length);
   return html`<div class="kategorien-blatt">
-    <button class="btn primaer breit" onClick=${() => oeffne({ art: 'katNeu' })}><${Icon} name="plus" size=${18} />Neue Kategorie</button>
+    <button class="btn primaer breit" onClick=${() => oeffne({ art: 'katNeu', zurueck: 'kategorien' })}><${Icon} name="plus" size=${18} />Neue Kategorie</button>
     <p class="leise-text">Antippen, um Budget, Wichtigkeit oder das Angebot beim Eintragen zu ändern. Namen bleiben fest, damit alte Buchungen ihre Kategorie behalten.</p>
     ${gruppen.map((g) => html`<section class="kat-gruppe-liste">
       <p class="gruppe-name"><span class=${'punkt f-' + PRIO_KLASSE[g.id]}></span>${g.id === 'Einnahme' ? 'Einnahmen' : PRIO_NAME[g.id] || g.text}</p>
-      <ul>${g.liste.map((k) => html`<li><button class="kat-zeile-knopf" onClick=${() => oeffne({ art: 'katAendern', name: k.name })}>
+      <ul>${g.liste.map((k) => html`<li><button class="kat-zeile-knopf" onClick=${() => oeffne({ art: 'katAendern', name: k.name, zurueck: 'kategorien' })}>
         <span class="kat-zeile-name">${k.name}${k.topf ? html` <small>Topf</small>` : null}${k.hinweis ? html`<small class="kat-zeile-hinweis">${k.hinweis}</small>` : null}</span>
         <span class="kat-zeile-betrag">${k.budget ? eur0(k.budget) : '–'}${!k.budget && !k.formular && k.typ !== 'Einnahme' ? html`<small>nicht im Plan</small>` : k.formular ? null : html`<small>nicht im Formular</small>`}</span>
         <${Icon} name="chevron" size=${18} />
@@ -182,10 +182,12 @@ export function KategorienBlatt({ m }) {
   </div>`;
 }
 
-export function KatNeuBlatt({ m }) {
-  return html`<${KategorieFormular} m=${m} fertig=${() => schliesse()} />`;
+// Aus der Liste geöffnet: nach dem Speichern zurück zur Liste, damit man gleich die nächste ändern kann
+const danach = (zurueck) => () => (zurueck ? oeffne(zurueck) : schliesse());
+export function KatNeuBlatt({ m, zurueck }) {
+  return html`<${KategorieFormular} m=${m} fertig=${danach(zurueck)} />`;
 }
-export function KatAendernBlatt({ m, name }) {
+export function KatAendernBlatt({ m, name, zurueck }) {
   if (!katAenderbar(m, name)) return html`<p class="leise-text">„${name}“ gehört zu den festen Kategorien und lässt sich in der App nicht ändern.</p>`;
-  return html`<${KategorieFormular} m=${m} alt=${name} fertig=${() => schliesse()} />`;
+  return html`<${KategorieFormular} m=${m} alt=${name} fertig=${danach(zurueck)} />`;
 }

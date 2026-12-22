@@ -54,32 +54,36 @@ export function Budget({ m }) {
   </div>`;
 }
 
-// Was bleibt übrig? Einkommen minus feste Kosten minus Grundbedarf, und wofür der Rest verplant ist
-function Rechnung({ m }) {
-  const r = m.rechnung;
-  if (!r || !(r.einkommen > 0)) return null;
-  const Posten = ({ titel, block, minus = true, ton = '' }) => html`<details class=${'rechnung-posten ' + ton}>
+// Eigener Baustein (nicht in Rechnung), damit aufgeklappte Zeilen beim Aktualisieren offen bleiben
+function Posten({ m, titel, block, minus = true, ton = '' }) {
+  return html`<details class=${'rechnung-posten ' + ton}>
     <summary><span>${minus ? '− ' : ''}${titel}</span><b>${eur(block.summe)}</b></summary>
     <ul>${block.liste.map((x) => html`<li>${katAenderbar(m, x.name)
       ? html`<button type="button" class="rechnung-zeile" onClick=${() => oeffne({ art: 'katAendern', name: x.name })} aria-label=${`${x.name}, ${eur(x.betrag)}: ändern oder aus dem Plan nehmen`}>
           <span>${x.name}</span><span>${eur(x.betrag)}<${Icon} name="chevron" size=${14} /></span></button>`
       : html`<div class="rechnung-zeile fest" title="Kommt aus dem Blatt Raten"><span>${x.name}</span><span>${eur(x.betrag)}</span></div>`}</li>`)}</ul>
   </details>`;
+}
+
+// Was bleibt übrig? Einkommen minus feste Kosten minus Grundbedarf, und wofür der Rest verplant ist
+function Rechnung({ m }) {
+  const r = m.rechnung;
+  if (!r || !(r.einkommen > 0)) return null;
   return html`<section class="karte rechnung" aria-labelledby="rechnung-titel">
     <h2 class="karten-titel" id="rechnung-titel">Was bleibt übrig?</h2>
     <p class="leise-text">Nach Plan, pro Monat. Tippe auf eine Zeile für die Einzelposten, auf einen Posten, um ihn zu ändern oder aus dem Plan zu nehmen.</p>
     <div class="rechnung-liste">
-      <${Posten} titel="Einkommen" block=${{ summe: r.einkommen, liste: r.quellen }} minus=${false} ton="plus" />
-      <${Posten} titel="Feste Kosten" block=${r.fest} />
+      <${Posten} m=${m} titel="Einkommen" block=${{ summe: r.einkommen, liste: r.quellen }} minus=${false} ton="plus" />
+      <${Posten} m=${m} titel="Feste Kosten" block=${r.fest} />
       <div class="rechnung-zwischen"><span>Nach den festen Kosten</span><b>${eur(r.nachFest)}</b></div>
-      <${Posten} titel="Grundbedarf" block=${r.grund} />
+      <${Posten} m=${m} titel="Grundbedarf" block=${r.grund} />
       <div class="rechnung-frei"><span>Frei verfügbar</span><b class=${r.frei < 0 ? 'neg' : ''}>${eur(r.frei)}</b></div>
     </div>
     <p class="rechnung-unter">Davon verplant</p>
     <div class="rechnung-liste">
-      <${Posten} titel="Wichtiges" block=${r.wichtig} minus=${false} />
-      <${Posten} titel="Wünsche" block=${r.wunsch} minus=${false} />
-      ${r.sparen.summe > 0 ? html`<${Posten} titel=${m.hatUrlaub ? 'Urlaubskasse' : 'Sparen'} block=${r.sparen} minus=${false} ton="sun" />` : null}
+      <${Posten} m=${m} titel="Wichtiges" block=${r.wichtig} minus=${false} />
+      <${Posten} m=${m} titel="Wünsche" block=${r.wunsch} minus=${false} />
+      ${r.sparen.summe > 0 ? html`<${Posten} m=${m} titel=${m.hatUrlaub ? 'Urlaubskasse' : 'Sparen'} block=${r.sparen} minus=${false} ton="sun" />` : null}
       <div class="rechnung-zwischen"><span>Puffer, nicht verplant</span><b class=${r.puffer < 0 ? 'neg' : 'pos'}>${eur(r.puffer)}</b></div>
     </div>
     ${r.ausblick.length ? html`<div class="rechnung-ausblick">
@@ -108,7 +112,8 @@ function KatZeile({ k }) {
         <span class="kat-name">${k.kategorie}</span>
         <span class="kat-zahl"><b>${eur0(k.ist)}</b><small> / ${eur0(k.plan_budget)}</small></span>
       </div>
-      <${Balken} anteil=${k.anteil} ton=${topf ? 'neutral' : k.ton === 'neutral' ? 'brand' : k.ton} />
+      ${k.status === 'drüber' ? html`<span class="ueber-balken" aria-hidden="true"><i style=${`width:${(k.plan_budget / k.ist * 100).toFixed(1)}%`}></i></span>`
+        : html`<${Balken} anteil=${k.anteil} ton=${topf ? 'neutral' : k.ton === 'neutral' ? 'brand' : k.ton} />`}
       <div class="kat-unten">
         <span class=${'kat-unter' + (rest < 0 && !topf ? ' neg' : '')}>${unter}</span>
         ${['drüber', 'ungeplant', 'knapp', 'zuordnen'].includes(k.status) ? html`<${Pill} ton=${k.ton} klein>${STATUS_TEXT[k.status]}</${Pill}>` : null}

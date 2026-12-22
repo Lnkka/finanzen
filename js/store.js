@@ -1,7 +1,7 @@
 // Zustand der App und alle Aktionen (laden, eintragen, abhaken, importieren …).
 import { useEffect, useState } from './lib.js';
 import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, ServerFehler } from './api.js';
-import { heuteIso, neueId, spielstand, eur } from './logic.js';
+import { heuteIso, neueId, spielstand, eur, antwortVeraltet } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
 import { plan, dateiText, kontoFuerDatei } from './import.js';
@@ -129,7 +129,11 @@ function kontenMerken(id, daten) {
 function datenUebernehmen(daten, id = zustand.konto) {
   if (!daten) return;
   const demo = zustand.verbindung && zustand.verbindung.demo;
-  if (id !== zustand.konto) { schreib(kontoKey('daten', id), daten); return; } // Antwort für ein Konto, das nicht mehr vorn ist
+  if (id !== zustand.konto) { // Antwort für ein Konto, das nicht mehr vorn ist
+    if (zustand.konten.some((k) => k.id === id) && !antwortVeraltet(daten, lies(kontoKey('daten', id), null))) schreib(kontoKey('daten', id), daten);
+    return;
+  }
+  if (!demo && antwortVeraltet(daten, zustand.daten)) { setze({ geladenUm: Date.now() }); return; }
   if (!demo) { schreib(sk('daten'), daten); kontenMerken(id, daten); }
   setze({ daten, geladenUm: Date.now(), fehler: zustand.fehler && zustand.fehler.code === 'schluessel' ? null : zustand.fehler });
   pruefeFeiern();
@@ -184,11 +188,12 @@ export function eintragen({ betrag, art, kategorie, notiz, datum }) {
 }
 
 async function sende(e) {
+  const konto = zustand.konto;
   try {
     const r = await anfrage(zustand.verbindung, 'eintragen', { e: { id: e.id, datum: e.datum, betrag: e.betrag, art: e.art, kategorie: e.kategorie, notiz: e.notiz } });
     const nochDa = zustand.ausstehend.find((x) => x.id === e.id);
     entferneAusstehend(e.id);
-    datenUebernehmen(r.daten);
+    datenUebernehmen(r.daten, konto);
     if (nochDa && nochDa.loeschen) await loeschenAufServer(e.id);
   } catch (err) {
     const x = zustand.ausstehend.find((y) => y.id === e.id);
@@ -207,6 +212,7 @@ export async function abarbeiten() {
   const offen = zustand.ausstehend.filter((e) => e.zustand === 'wartet');
   if (!offen.length) return;
   arbeitet = true;
+  const konto = zustand.konto;
   let uebertragen = 0, abgelehnt = 0;
   try {
     for (const e of offen) {
@@ -216,7 +222,7 @@ export async function abarbeiten() {
         const r = await anfrage(zustand.verbindung, 'eintragen', { e: { id: e.id, datum: e.datum, betrag: e.betrag, art: e.art, kategorie: e.kategorie, notiz: e.notiz } });
         const nochDa = zustand.ausstehend.find((x) => x.id === e.id);
         entferneAusstehend(e.id);
-        datenUebernehmen(r.daten);
+        datenUebernehmen(r.daten, konto);
         uebertragen++;
         if (nochDa && nochDa.loeschen) await loeschenAufServer(e.id);
       } catch (err) {
@@ -248,9 +254,10 @@ export async function loeschen(id) {
 }
 async function loeschenAufServer(id) {
   unterwegs++;
+  const konto = zustand.konto;
   try {
     const r = await anfrage(zustand.verbindung, 'loeschen', { id });
-    datenUebernehmen(r.daten);
+    datenUebernehmen(r.daten, konto);
     toast({ ton: 'info', text: r.info && r.info.geloescht ? 'Eintrag entfernt.' : 'Der Eintrag war schon weg.', dauer: 3000 });
   } catch (err) { fehlerToast(err); } finally { unterwegs--; }
 }
@@ -260,9 +267,10 @@ async function loeschenAufServer(id) {
 let unterwegs = 0; // laufende Schreibvorgänge: solange bleibt das Konto vorn
 async function aktion(name, daten) {
   unterwegs++;
+  const konto = zustand.konto;
   try {
     const r = await anfrage(zustand.verbindung, name, daten, { zeit: 60000 });
-    if (r.daten) datenUebernehmen(r.daten);
+    if (r.daten) datenUebernehmen(r.daten, konto);
     return r.info || r.basis || {};
   } finally { unterwegs--; }
 }
@@ -382,6 +390,7 @@ function kontoAnlegen(v, daten) {
 export async function verbinden(url) {
   const u = url.trim();
   if (!istDemo() && kontoMitAdresse(u)) throw new ServerFehler('doppelt', 'Dieses Konto ist auf diesem Gerät schon verbunden.');
+  if (schreibtGerade()) throw new ServerFehler('beschaeftigt', 'Einen Moment, es wird noch gespeichert. Bitte gleich noch einmal versuchen.');
   const r = await anfrage({ url: u }, 'verbinden', {}, { zeit: 60000 });
   return kontoAnlegen({ url: u, k: r.k }, r.daten);
 }
