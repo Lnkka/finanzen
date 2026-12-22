@@ -439,6 +439,7 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .eingaenge-summe b { font-size: 18px; font-weight: 800; }
 .eingaenge-extra { margin: 10px 0 0; font-size: 13.5px; }
 
+.import-nochmal { margin-top: 12px; overflow-wrap: anywhere; }
 .kontostand-zeile { display: flex; gap: 10px; margin-top: 12px; }
 .kontostand-zeile .eingabe { flex: 1; min-width: 0; }
 

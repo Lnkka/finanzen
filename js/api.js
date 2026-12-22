@@ -38,11 +38,26 @@ export function adresseGueltig(url) {
     || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/[^\s]*$/.test(String(url || '').trim());
 }
 
+// Reines Lesen darf man gefahrlos wiederholen. Schreiben nicht: Da ist nicht klar, ob es schon angekommen ist
+// (eigene Einträge wiederholt die Warteschlange, sie haben eine feste Kennung).
+const NUR_LESEN = new Set(['laden', 'importBasis']);
+
 /**
  * Schickt eine Aktion an die Tabelle. Antwort: das JSON des Servers (ok: true).
  * Wirft NetzFehler (keine Antwort) oder ServerFehler (Antwort mit Fehler).
  */
-export async function anfrage(verbindung, aktion, daten = {}, { zeit = 30000 } = {}) {
+export async function anfrage(verbindung, aktion, daten = {}, optionen = {}) {
+  try {
+    return await einmal(verbindung, aktion, daten, optionen);
+  } catch (e) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (!(e instanceof NetzFehler) || e.zeitlimit || offline || !NUR_LESEN.has(aktion)) throw e;
+    await new Promise((r) => setTimeout(r, 700)); // kurzer Aussetzer im Netz: einmal wiederholen
+    return einmal(verbindung, aktion, daten, optionen);
+  }
+}
+
+async function einmal(verbindung, aktion, daten, { zeit = 30000 } = {}) {
   if (!verbindung) throw new ServerFehler('schluessel', 'Noch nicht verbunden.');
   if (verbindung.demo) {
     try { return await demoAnfrage(aktion, daten); } catch (e) { throw new ServerFehler(e.code || 'demo', e.message); }
@@ -58,7 +73,8 @@ export async function anfrage(verbindung, aktion, daten = {}, { zeit = 30000 } =
     });
     text = await res.text(); // bricht die Verbindung beim Lesen ab, ist das auch ein Netzfehler
   } catch (e) {
-    throw new NetzFehler(e && e.name === 'AbortError' ? 'Die Tabelle hat zu lange nicht geantwortet.' : 'Keine Verbindung zur Tabelle.');
+    const zuLang = !!(e && e.name === 'AbortError');
+    throw Object.assign(new NetzFehler(zuLang ? 'Die Tabelle hat zu lange nicht geantwortet.' : 'Keine Verbindung zur Tabelle.'), { zeitlimit: zuLang });
   } finally {
     clearTimeout(timer);
   }

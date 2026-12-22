@@ -35,6 +35,7 @@ export function Import({ m }) {
   const [wahl, setWahl] = useState({});
   const [konto, setKonto] = useState('');
   const [fehler, setFehler] = useState('');
+  const [nochmal, setNochmal] = useState(null); // Datei, die wegen einer Störung noch nicht gelesen ist
   const [ergebnis, setErgebnis] = useState(null);
   const [ziehen, setZiehen] = useState(false);
   const [alleZeigen, setAlleZeigen] = useState(false);
@@ -47,6 +48,7 @@ export function Import({ m }) {
   const datei = async (file) => {
     if (!file) return;
     setFehler('');
+    setNochmal(null);
     if (file.size > 5 * 1024 * 1024) { setFehler('Die Datei ist zu groß für einen Kontoauszug (über 5 MB).'); return; }
     setSchritt('lesen');
     try {
@@ -68,6 +70,7 @@ export function Import({ m }) {
       setSchritt('vorschau');
     } catch (e) {
       setFehler(e && e.message ? e.message : 'Die Datei ließ sich nicht lesen.');
+      setNochmal(file);
       setSchritt('start');
     }
   };
@@ -117,6 +120,7 @@ export function Import({ m }) {
           <span class="leise-text">${schritt === 'lesen' ? 'Vergleiche mit den Buchungen in deiner Tabelle.' : 'oder hierher ziehen'}</span>
         </label>
         ${fehler ? html`<p class="feld-fehler" role="alert">${fehler}</p>` : null}
+        ${nochmal && schritt === 'start' ? html`<button class="btn primaer breit import-nochmal" onClick=${() => datei(nochmal)}><${Icon} name="refresh" size=${18} />Nochmal versuchen mit „${nochmal.name}“</button>` : null}
       </section>
       <section class="karte">
         <h2 class="karten-titel">So bekommst du die Datei</h2>

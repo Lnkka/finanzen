@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.4.0';
+var FZ_VERSION = '1.5.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -357,14 +357,22 @@ function buchungenLesen_(ss, tz) {
   };
 }
 
+/** Alle Zeilen aus dem Blatt Monatsabschluss (ab Zeile 5), egal wie weit es reicht. */
+function abschlussZeilen_(sh, spalten) {
+  var letzte = sh.getLastRow();
+  return letzte < 5 ? [] : sh.getRange(5, 1, letzte - 4, spalten).getValues();
+}
+
 function abschlussLesen_(ss, tz) {
   var sh = ss.getSheetByName(FZ_BLATT.abschluss);
   if (!sh) return [];
-  var werte = sh.getRange(5, 1, 24, 10).getValues();
+  var werte = abschlussZeilen_(sh, 10);
+  var heute = heute_(tz);
   var liste = [];
   for (var i = 0; i < werte.length; i++) {
     var z = werte[i];
     if (!(z[0] instanceof Date)) continue;
+    if (tageZwischen_(heute, iso_(z[0], tz)) > 40) continue; // Monate, die noch weit weg sind, braucht die App nicht
     liste.push({
       monat: iso_(z[0], tz), bis: wert_(z[1], tz), einnahmen: zahl_(z[2]), ausgaben: zahl_(z[3]),
       ergebnis: zahl_(z[4]), urlaub: zahl_(z[5]), kontostand: zahl_(z[6]), sockel: zahl_(z[7]),
@@ -410,6 +418,7 @@ function aktivitaet_(ss, art, punkte, info, id, datumIso) {
     for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return false;
   }
   var tag = datumIso ? datum_(datumIso, tz) : datum_(heute_(tz), tz);
+  platzBis_(sh, letzte + 1);
   sh.getRange(letzte + 1, 1, 1, 6).setValues([[new Date(), tag, art, punkte, text_(info), id ? text_(id) : '']]);
   return true;
 }
@@ -559,9 +568,16 @@ function buchungenSortieren_(sh) {
   if (letzte > 2) sh.getRange(2, 1, letzte - 1, 11).sort({ column: 1, ascending: false });
 }
 
+/** Sorgt dafür, dass das Blatt bis zu dieser Zeile reicht. Sonst bricht Google beim Schreiben ab. */
+function platzBis_(sh, zeile) {
+  var max = sh.getMaxRows();
+  if (zeile > max) sh.insertRowsAfter(max, zeile - max + 200);
+}
+
 function zeilenAnhaengen_(sh, zeilen) {
   if (!zeilen.length) return;
   var start = sh.getLastRow() + 1;
+  platzBis_(sh, start + zeilen.length - 1);
   if (start > 2) sh.getRange(2, 1, 1, 11).copyFormatToRange(sh, 1, 11, start, start + zeilen.length - 1);
   sh.getRange(start, 1, zeilen.length, 11).setValues(zeilen);
 }
@@ -789,7 +805,7 @@ function abschluss_(q) {
   var k = Number(q.kontostand);
   if (!isFinite(k) || Math.abs(k) > 10000000) wirf_('eingabe', 'Der Kontostand ist keine gültige Zahl.');
   var sh = blatt_(ss, FZ_BLATT.abschluss);
-  var werte = sh.getRange(5, 1, 24, 1).getValues();
+  var werte = abschlussZeilen_(sh, 1);
   for (var i = 0; i < werte.length; i++) {
     if (!(werte[i][0] instanceof Date) || iso_(werte[i][0], tz) !== monat) continue;
     sh.getRange(5 + i, 7).setValue(rund_(k));

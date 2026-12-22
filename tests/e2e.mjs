@@ -488,8 +488,15 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
     return { ok: r.ok, umgeleitet: r.redirected, abgelegt: abgelegt ? await abgelegt.text() : '' };
   }, comdirect);
   assert.ok(status.ok && status.abgelegt.includes('TESTMARKT TEILEN'), JSON.stringify(status).slice(0, 200));
+  // Das Netz setzt beim Einlesen zweimal aus: Die Datei darf nicht verloren gehen
+  let aussetzer = 0;
+  const wacklig = (route) => (JSON.parse(route.request().postData() || '{}').a === 'importBasis' && aussetzer++ < 2 ? route.abort('connectionreset') : route.continue());
+  await page.route('**/macros/**', wacklig);
   await page.goto(BASIS + '?geteilt=1#import');
+  await page.click('button:has-text("Nochmal versuchen mit „umsaetze_test.csv“")');
   await page.waitForSelector('.import-ziel');
+  assert.equal(aussetzer, 3, 'einmal von selbst wiederholt, dann auf Knopfdruck');
+  await page.unroute('**/macros/**', wacklig);
   assert.match(await page.textContent('.import-ziel'), /comdirect-Auszug · wird in Haushalt importiert/);
   assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
   assert.ok(!page.url().includes('geteilt'), 'Adresse aufgeräumt');

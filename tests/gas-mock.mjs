@@ -42,7 +42,7 @@ export function eingabe(v) {
 const leer = (v) => v === '' || v === null || v === undefined;
 
 class Blatt {
-  constructor(name, zeilen) { this.name = name; this.z = zeilen; this.formate = []; }
+  constructor(name, zeilen) { this.name = name; this.z = zeilen; this.formate = []; this.max = Math.max(1000, zeilen.length); } // max: Zeilen, die das Blatt hat
   getName() { return this.name; }
   zelle(r, c) { return (this.z[r - 1] && this.z[r - 1][c - 1] !== undefined) ? this.z[r - 1][c - 1] : ''; }
   setze(r, c, v) {
@@ -56,10 +56,13 @@ class Blatt {
   getRange(r, c, nr = 1, nc = 1) {
     if (typeof r !== 'number') throw new Error('getRange mit A1-Notation wird im Nachbau nicht unterstützt: ' + r);
     if (r < 1 || c < 1 || nr < 1 || nc < 1) throw new Error(`Ungültiger Bereich ${r},${c},${nr},${nc}`);
+    if (r + nr - 1 > this.max) throw new Error('Die Koordinaten des Bereichs liegen außerhalb der Abmessungen des Tabellenblatts.'); // wie Google
     return new Bereich(this, r, c, nr, nc);
   }
-  deleteRow(r) { this.z.splice(r - 1, 1); }
-  insertRowsBefore(r, n) { this.z.splice(r - 1, 0, ...Array.from({ length: n }, () => [])); }
+  getMaxRows() { return this.max; }
+  deleteRow(r) { this.z.splice(r - 1, 1); this.max--; }
+  insertRowsBefore(r, n) { this.z.splice(r - 1, 0, ...Array.from({ length: n }, () => [])); this.max += n; }
+  insertRowsAfter(r, n) { if (r < this.z.length) this.z.splice(r, 0, ...Array.from({ length: n }, () => [])); this.max += n; }
   setFrozenRows() { return this; }
   setTabColor() { return this; }
 }
