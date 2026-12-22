@@ -81,7 +81,8 @@ function rechne() {
   const einPlan = r2(kat.filter((k) => k.typ === 'Einnahme').reduce((x, k) => x + k.budgetAktiv, 0));
   const prio = (t) => sum((k) => k.typ === t);
   const ausgaben = r2(prio('Muss') + prio('Wichtig') + prio('Wunsch') + prio('Prüfen'));
-  const frei = r2(Math.max(einnahmen, einPlan) - kat.reduce((x, k) => x + k.verplant, 0));
+  const einErw = kat.filter((k) => k.typ === 'Einnahme').reduce((x, k) => x + Math.max(k.ist, k.budgetAktiv), 0);
+  const frei = r2(einErw - kat.reduce((x, k) => x + k.verplant, 0));
   const variabel = r2(kat.filter((k) => (k.typ === 'Wichtig' || k.typ === 'Wunsch') && k.topf !== 'Ja').reduce((x, k) => x + Math.max(0, k.budgetAktiv - k.ist), 0));
   const bank = r2(s.einst.startKonto + s.buchungen.filter((b) => b.quelle === 'Bank' && b.datum >= plusMonate(bm, 0)).reduce((x, b) => x + b.betrag, 0));
   const kontostand = r2(bank + s.buchungen.filter((b) => b.status === 'offen').reduce((x, b) => x + b.betrag, 0));

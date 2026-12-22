@@ -112,6 +112,8 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
       ${versucht && budgetFehler ? html`<p class="feld-fehler" role="alert">${budgetFehler}</p>` : null}
     </label>
 
+    ${k && k.topf && budget !== null && Math.abs(budget - k.budget) >= 0.005 ? html`<p class="hinweis-klein"><${Icon} name="info" size=${16} /><span>Das ist ein Topf. Sein Stand wird mit dem neuen Betrag für alle bisherigen Monate neu gerechnet.</span></p>` : null}
+
     ${zeigWirkung ? html`<p class=${'wirkung ' + (pufferNach >= 0 ? 'ton-info' : 'ton-bad')}><${Icon} name=${pufferNach >= 0 ? 'info' : 'alert'} size=${18} />
       <span>Puffer im Plan danach: <b>${eur(pufferNach)}</b><small>jetzt ${eur(m.frei)}${pufferNach < 0 ? ' · dann ist mehr verplant, als reinkommt' : ''}</small></span></p>` : null}
 

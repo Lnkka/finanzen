@@ -494,6 +494,18 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   assert.equal(await page.getAttribute('.konto-reiter [role=tab] >> nth=1', 'aria-selected'), 'true');
   assert.ok(!page.url().includes('geteilt'), 'Adresse aufgeräumt');
   assert.equal(await page.inputValue('.seite.import input[inputmode=decimal]'), '1234,56');
+  // Reiter wechseln, während die Vorschau offen ist: Sie darf nicht ins andere Konto mitwandern
+  await page.click('.konto-reiter [role=tab] >> nth=0');
+  await page.waitForSelector('.ablage');
+  assert.equal(await page.locator('.import-ziel').count(), 0, 'Vorschau gehört zum Haushalt und ist weg');
+  // Nur den Kontostand abgleichen, ohne Datei
+  const soll = Math.round((await page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).kz.kontostand_bank.w)) * 100) / 100 + 1000;
+  await page.fill('.kontostand-karte input', String(soll).replace('.', ','));
+  await page.click('.kontostand-karte button');
+  await toastMit(/Differenz zur Bank/);
+  assert.equal((await blatt('Einstellungen'))[7][1], soll);
+  await page.click('.konto-reiter [role=tab] >> nth=1');
+  await page.waitForSelector('.ablage');
   // Ohne Datei: verständlicher Hinweis statt Absturz
   await page.goto(BASIS + '?geteilt=1#import');
   await toastMit(/nicht angekommen/);

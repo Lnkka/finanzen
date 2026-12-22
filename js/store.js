@@ -287,7 +287,7 @@ export const abhaken = mitToast(async () => {
 });
 export const zuordnen = mitToast(async (id, kategorie, regel) => {
   const info = await aktion('zuordnen', { id, kategorie, regel: regel || '' });
-  toast({ text: `Zugeordnet: ${kategorie}${info.regeln ? ' · Regel gemerkt' : ''}`, punkte: info.punkte || 0, dauer: 3500 });
+  toast({ text: `Zugeordnet: ${kategorie}${info.regeln ? ' · Regel gemerkt' : regel ? ` · für „${regel}“ gibt es schon eine Regel, sie bleibt` : ''}`, punkte: info.punkte || 0, dauer: regel && !info.regeln ? 6000 : 3500 });
   return info;
 });
 export const abschliessen = mitToast(async (monat, kontostand) => {
@@ -358,6 +358,14 @@ export const importieren = mitToast(async (daten) => {
   const info = await aktion('importieren', daten);
   vibriere(20);
   return info;
+});
+
+/** Nur den Kontostand laut Bank eintragen: Die Tabelle vergleicht ihn mit den Buchungen. */
+export const kontostandAbgleichen = mitToast(async (kontostand) => {
+  await aktion('importieren', { zeilen: [], zusammen: [], regeln: [], kontostand, zugeordnet: 0 });
+  const text = ((zustand.daten && zustand.daten.kz && zustand.daten.kz.kontostand_bank) || {}).t || '';
+  const stimmt = text.startsWith('stimmt');
+  toast({ ton: stimmt ? 'good' : 'bad', text: stimmt ? 'Kontostand stimmt mit der Bank überein.' : `${text}. Fehlt eine Buchung? Dann den Kontoauszug importieren.`, dauer: stimmt ? 4000 : 8000 });
 });
 
 // ------------------------------------------------------------------ Verbindung und Konten

@@ -1,10 +1,33 @@
 // Kontoauszug (CSV von Commerzbank oder comdirect) importieren: Datei wählen, Vorschau prüfen, speichern.
 import { html, useState, useMemo, useRef, useEffect } from '../lib.js';
-import { importBasis, importieren, navigiere, oeffne, useZustand, setze, bankMerken } from '../store.js';
+import { importBasis, importieren, navigiere, oeffne, useZustand, setze, bankMerken, kontostandAbgleichen } from '../store.js';
 import { Icon, Leer, konfetti } from '../ui.js';
 import { eur, eur0, datum, zahlAusEingabe, tageZwischen, zielKategorien } from '../logic.js';
 import { plan, gruppen as gruppenVon, fertig, dateiText } from '../import.js';
 import { Seitenkopf, PRIO_KLASSE, kontoName } from './teile.js';
+
+/** Nur den Kontostand abgleichen, ohne neue Buchungen. vorgabe: aus der Datei (comdirect). */
+function KontostandFeld({ m, vorgabe = null }) {
+  const [text, setText] = useState(typeof vorgabe === 'number' ? vorgabe.toFixed(2).replace('.', ',') : '');
+  const [laeuft, setLaeuft] = useState(false);
+  const wert = text.trim() ? zahlAusEingabe(text) : null;
+  const falsch = text.trim() !== '' && wert === null;
+  const speichern = async (e) => {
+    e.preventDefault();
+    if (wert === null || laeuft) return;
+    setLaeuft(true);
+    try { await kontostandAbgleichen(wert); setText(''); } catch (x) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
+  };
+  return html`<section class="karte kontostand-karte">
+    <h2 class="karten-titel">Nur den Kontostand abgleichen</h2>
+    <p class="leise-text">Ohne neue Datei: Trag ein, was die Bank-App gerade anzeigt. ${m.abgleichText ? `Zuletzt: ${m.abgleichText}.` : ''}</p>
+    <form class="kontostand-zeile" onSubmit=${speichern}>
+      <input class="eingabe" inputmode="decimal" placeholder="z. B. 412,35" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Kontostand laut Bank-App" aria-invalid=${falsch} />
+      <button class="btn" type="submit" disabled=${wert === null || laeuft}>${laeuft ? 'Prüfe …' : 'Abgleichen'}</button>
+    </form>
+    ${falsch ? html`<p class="feld-fehler" role="alert">Bitte eine Zahl eingeben, z. B. 412,35 oder -20,00.</p>` : null}
+  </section>`;
+}
 
 export function Import({ m }) {
   const [schritt, setSchritt] = useState('start'); // start | lesen | vorschau | senden | fertig
@@ -100,10 +123,11 @@ export function Import({ m }) {
         <ol class="schritte">
           <li>Im Online-Banking (am PC) das Konto öffnen, dann <b>Umsätze</b>.</li>
           <li>Zeitraum wählen: am besten ${letzteBank ? html`ab dem <b>${datum(letzteBank.datum)}</b> (deine letzte Bankbuchung)` : 'die letzten Wochen'}. Überschneidungen sind kein Problem, doppelte Buchungen werden erkannt.</li>
-          <li><b>Exportieren → CSV</b> und die Datei hier auswählen.</li>
+          <li><b>Exportieren → CSV</b> und die Datei hier auswählen. Am Handy geht auch: Datei <b>teilen → Finanzen</b>.</li>
         </ol>
         ${letzteBank && tageZwischen(letzteBank.datum, m.heute) > 0 ? html`<p class="hinweis-klein"><${Icon} name="info" size=${16} />Seit der letzten Bankbuchung sind ${tageZwischen(letzteBank.datum, m.heute)} Tage vergangen.</p>` : null}
-      </section>` : null}
+      </section>
+      ${schritt === 'start' ? html`<${KontostandFeld} m=${m} />` : null}` : null}
 
     ${schritt === 'vorschau' || schritt === 'senden' ? html`
       ${zielName ? html`<p class="import-ziel"><${Icon} name="info" size=${16} /><span>${p.bank === 'comdirect' ? 'comdirect' : 'Commerzbank'}-Auszug · wird in <b>${zielName}</b> importiert</span></p>` : null}
@@ -113,7 +137,8 @@ export function Import({ m }) {
         <div class="kennzahl"><span>Verbunden</span><b>${p.zusammen.length}</b><small>mit deinen Einträgen</small></div>
       </div>
       ${!p.neu.length ? html`<section class="karte"><${Leer} icon="check" titel="Nichts Neues" text=${`Alle ${p.doppelt} Buchungen aus der Datei sind schon in deiner Tabelle.`}>
-          <button class="btn" onClick=${neuStart}>Andere Datei</button></${Leer}></section>` : html`
+          <button class="btn" onClick=${neuStart}>Andere Datei</button></${Leer}></section>
+        <${KontostandFeld} m=${m} vorgabe=${p.kontostand} />` : html`
         ${gruppen.length ? html`<section class="karte">
           <h2 class="karten-titel">Unbekannte Empfänger</h2>
           <p class="leise-text">Ordne sie zu. Mit „merken“ erkennt die App sie beim nächsten Mal selbst. Jede Zuordnung bringt 5 Punkte.</p>

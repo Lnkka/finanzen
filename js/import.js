@@ -87,12 +87,43 @@ export function bereinigen(t) {
 }
 
 export function kategorieFuer(regeln, wer, zweck, text) {
-  const s = (wer + ' ' + zweck + ' ' + text).toLowerCase();
+  const s = (wer + ' ' + zweck + ' ' + text).toLowerCase().replace(/\s+/g, ' ');
   for (const [begriff, kat] of regeln) if (begriff && s.includes(begriff)) return kat;
   return 'Unbekannt';
 }
 
-export const stichwort = (wer) => String(wer || '').toLowerCase().replace(/[0-9/]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+/**
+ * Suchbegriff für einen Empfänger: die ersten zwei Wörter ohne Ziffern. Stehen sie im Original nicht
+ * direkt hintereinander („REWE 4665 Markt“), würde eine Regel damit nie greifen: dann das erste brauchbare Wort.
+ */
+export function stichwort(wer) {
+  const roh = String(wer || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const w = roh.replace(/[0-9/]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  const zwei = w.slice(0, 2).join(' ');
+  if (roh.includes(zwei)) return zwei;
+  return w.find((x) => x.length >= 3 && roh.includes(x)) || zwei;
+}
+
+/**
+ * Womit soll die App ähnliche Buchungen wiedererkennen? Vorschlag für „merken“.
+ * Hat der Empfänger sonst keine Kategorie, reicht sein Name. Steht er schon für etwas anderes (z. B. eine Person,
+ * an die Miete und Pizza gehen), wäre der Name zu grob: dann der Verwendungszweck („vereinbarung pizza“),
+ * sofern er sich von den übrigen Buchungen abhebt. Sonst ist „merken“ erst einmal aus.
+ */
+export function regelVorschlag(b, buchungen) {
+  const name = stichwort(b && b.wer);
+  const andere = (buchungen || []).filter((x) => x.id !== b.id && x.quelle === 'Bank' && x.kategorie && x.kategorie !== 'Unbekannt' && stichwort(x.wer) === name);
+  if (!andere.length) return { begriff: name, an: true };
+  const zweck = String((b && b.zweck) || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const woerter = [];
+  for (const w of zweck.split(' ')) { if (!w || /\d/.test(w) || woerter.length === 3) break; woerter.push(w); }
+  const begriff = woerter.join(' ');
+  if (woerter.length >= 2 && begriff.length >= 6 && begriff.length <= 60) {
+    const gleich = andere.filter((x) => String(x.zweck || '').toLowerCase().replace(/\s+/g, ' ').includes(begriff)).length;
+    if (gleich / andere.length <= 0.34) return { begriff, an: true };
+  }
+  return { begriff: name, an: false };
+}
 
 /**
  * Plant den Import. basis kommt vom Server (importBasis): { ids, offen, regeln }.

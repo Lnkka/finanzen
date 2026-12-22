@@ -76,7 +76,8 @@ export function nachrechnen(tab, heute) {
   const prio = Object.fromEntries(['Muss', 'Wichtig', 'Wunsch', 'Sparen'].map((t) => [t, summe((z) => z.typ === t)]));
   const ausgaben = r2(prio.Muss + prio.Wichtig + prio.Wunsch + summe((z) => z.typ === 'Prüfen'));
   const ergebnis = r2(einnahmen - ausgaben - prio.Sparen);
-  const frei = r2(Math.max(einnahmen, einnahmenPlan) - zeilen.reduce((s, z) => s + z.verplant, 0));
+  const einnahmenErw = zeilen.filter((z) => z.typ === 'Einnahme').reduce((s, z) => s + Math.max(z.ist, z.budget), 0);
+  const frei = r2(einnahmenErw - zeilen.reduce((s, z) => s + z.verplant, 0));
   const variabelRest = r2(zeilen.reduce((s, z) => s + z.restVar, 0));
   const tageRest = Math.max(0, tageZw(heute, ende) + 1);
   const kontoBank = r2(startKonto + buch.filter((b) => b.quelle === 'Bank' && b.datum > startDatum).reduce((s, b) => s + b.betrag, 0));

@@ -151,6 +151,8 @@ function Laden() {
 
 // ------------------------------------------------------------------ App
 
+const SEITEN = { start: Start, budget: Budget, ziele: Ziele, mehr: Mehr, buchungen: Buchungen, verlauf: Verlauf, import: Import };
+
 function App() {
   const z = useZustand();
   const heute = heuteIso();
@@ -162,15 +164,9 @@ function App() {
   let seite;
   if (!m) seite = html`<${Laden} />`;
   else {
-    switch (z.route) {
-      case 'budget': seite = html`<${Budget} m=${m} />`; break;
-      case 'ziele': seite = html`<${Ziele} m=${m} />`; break;
-      case 'mehr': seite = html`<${Mehr} m=${m} />`; break;
-      case 'buchungen': seite = html`<${Buchungen} m=${m} />`; break;
-      case 'verlauf': seite = html`<${Verlauf} m=${m} />`; break;
-      case 'import': seite = html`<${Import} m=${m} />`; break;
-      default: seite = html`<${Start} m=${m} />`;
-    }
+    // key je Konto: Eingaben und Importvorschau dürfen beim Wechsel des Reiters nicht ins andere Konto mitwandern
+    const Seite = SEITEN[z.route] || Start;
+    seite = html`<${Seite} m=${m} key=${z.route + '|' + z.konto} />`;
   }
   return html`<div class="app">
     <a class="sprung" href="#inhalt" onClick=${(e) => { e.preventDefault(); const el = document.getElementById('inhalt'); if (el) el.focus(); }}>Zum Inhalt</a>

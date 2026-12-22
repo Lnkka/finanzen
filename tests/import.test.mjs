@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText, kontoFuerDatei } from '../js/import.js';
+import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText, kontoFuerDatei, kategorieFuer, regelVorschlag } from '../js/import.js';
 
 const KOPF = 'Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie;Sender;Empfänger;Verwendungszweck';
 const zeile = (tag, text, bet, emp = '', zweck = '') => `${tag};${tag};Lastschrift;"${text}";${bet};EUR;DE00123;Sonstiges;;${emp};${zweck}`;
@@ -171,4 +171,23 @@ test('Teilen: passendes Konto zur Datei', () => {
   // Nur ein Konto oder kaputte Datei: nichts wechseln
   assert.equal(kontoFuerDatei(p, [{ id: 'k2', bank: 'comdirect', ids: ['a'] }], '').id, '');
   assert.equal(kontoFuerDatei({ fehler: 'keinecsv' }, [{ id: '', ids: [] }, { id: 'k2', bank: 'comdirect' }], '').id, '');
+});
+
+test('Stichwort: eine daraus gelernte Regel greift beim selben Empfänger immer', () => {
+  for (const w of ['1&1 Telecom GmbH', 'REWE 4665 Markt', '313 EDEKA GILCHING', 'Shell 1234 Tankstelle', 'Bäcker  Müller', 'O2/Telefonica', 'Stadtwerke Musterstadt', 'ALDI']) {
+    assert.equal(kategorieFuer([[stichwort(w), 'ja']], w, '', ''), 'ja', `${w} → ${stichwort(w)}`);
+  }
+});
+
+test('Merken: bei Empfängern mit mehreren Zwecken nach dem Verwendungszweck, nie alles umlenken', () => {
+  const b = (id, wer, zweck, kategorie) => ({ id, wer, zweck, kategorie, quelle: 'Bank' });
+  const liste = [b('1', 'Erika Beispiel', 'Vereinbarung', 'Haushalt'), b('2', 'ERIKA BEISPIEL', 'VEREINBARUNG AUTO', 'Auto'), b('3', 'Erika Beispiel', 'Vereinbarung', 'Haushalt'),
+    b('4', 'Erika Beispiel', 'Vereinbarung Pizza', 'Haushalt'), b('5', 'Supermarkt Nord', '', 'Lebensmittel'), b('6', 'Supermarkt Nord', '', 'Lebensmittel'), b('7', 'Neuer Laden', '', 'Unbekannt'),
+    b('8', 'Versand AG', '123-456 Bestellung Shop DE', 'Shopping'), b('9', 'Versand AG', 'Bestellung Shop DE', 'Shopping'), b('10', 'Versand AG', 'Bestellung Shop DE', 'Shopping')];
+  const v = (id) => regelVorschlag(liste.find((x) => x.id === id), liste);
+  assert.deepEqual(v('4'), { begriff: 'vereinbarung pizza', an: true });
+  assert.deepEqual(v('1'), { begriff: 'erika beispiel', an: false }); // nur „Vereinbarung“: nicht eindeutig
+  assert.deepEqual(v('5'), { begriff: 'supermarkt nord', an: false }); // ein Einkauf anders heißt nicht: ab jetzt alle anders
+  assert.deepEqual(v('7'), { begriff: 'neuer laden', an: true });
+  assert.deepEqual(v('9'), { begriff: 'versand ag', an: false }); // der Zweck steht bei allen
 });

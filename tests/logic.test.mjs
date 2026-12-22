@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation, ueberzogen, antwortVeraltet, hinweiseBauen
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation, ueberzogen, antwortVeraltet, hinweiseBauen, einnahmenErwartet
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -211,7 +211,8 @@ test('Kategorien zum Zuordnen nach Vorzeichen', () => {
   assert.deepEqual(aus.map((g) => g.typ), ['Muss', 'Wichtig', 'Wunsch', 'Sparen', 'Ignorieren']);
   assert.equal(aus.at(-1).name, 'Nicht mitzählen');
   const ein = zielKategorien(m, 10);
-  assert.deepEqual(ein.map((g) => g.typ), ['Einnahme', 'Ignorieren']);
+  assert.deepEqual(ein.map((g) => g.typ), ['Einnahme', 'Muss', 'Wichtig', 'Wunsch', 'Ignorieren']);
+  assert.equal(ein[1].name, 'Geld zurück: Muss');
   assert.ok(ein[0].namen.includes('Übergangsgeld'));
 });
 
@@ -461,4 +462,44 @@ test('Ältere Antwort überschreibt keinen neueren Stand', () => {
   assert.equal(antwortVeraltet(st('02:10:00'), st('03:05:00')), false);
   assert.equal(antwortVeraltet({}, st('10:00:03')), false);
   assert.equal(antwortVeraltet(st('10:00:03'), null), false);
+});
+
+test('Erwartete Einnahmen je Quelle: Erstattungen und Verkäufe zählen sofort', () => {
+  const liste = [{ name: 'Lohn', typ: 'Einnahme', budget: 1000 }, { name: 'Rente', typ: 'Einnahme', budget: 200 }, { name: 'Erstattungen', typ: 'Einnahme', budget: 0 }];
+  const b = (kategorie, betrag) => ({ kategorie, betrag, bm: '2026-12-01', zaehlt: 'Ja' });
+  const e = geldeingaenge({ liste, buchungen: [b('Lohn', 1050), b('Erstattungen', 60)], monatStart: '2026-12-01' });
+  assert.equal(einnahmenErwartet(e, 1110, 1200), 1050 + 200 + 60);
+  assert.equal(einnahmenErwartet(null, 1110, 1200), 1200); // älteres Skript ohne Kategorienliste
+
+  // Im Modell: Puffer und Unterm Strich bleiben gleich, auch solange eine eigene Einnahme noch unterwegs ist
+  const d = daten();
+  d.katListe = [{ name: 'Übergangsgeld', typ: 'Einnahme', budget: 1000 }, { name: 'Sonstige Einnahme', typ: 'Einnahme', budget: 0 }];
+  d.kz.einnahmen_plan = { w: 1000 };
+  const ohne = modell(d, { heute: '2026-12-20' });
+  const mit = modell(d, { heute: '2026-12-20', ausstehend: [{ id: 'H-1', datum: '2026-12-20', betrag: 40, art: 'Einnahme', kategorie: 'Sonstige Einnahme', zustand: 'sendet' }] });
+  assert.equal(Math.round((mit.frei - ohne.frei) * 100) / 100, 40);
+  assert.equal(Math.round((mit.strich.gesamt - ohne.strich.gesamt) * 100) / 100, 40);
+});
+
+test('Hinweise: Abgleich nur bei echtem Verdacht, vertippte Einträge werden gemeldet', () => {
+  const bank = { datum: '2026-12-20', betrag: -5, kategorie: 'Lebensmittel', quelle: 'Bank', id: 'b' };
+  const eintrag = (id, datum) => ({ datum, betrag: -12.5, kategorie: 'Essen gehen', zweck: '', quelle: 'Handy', status: 'offen', id });
+  const h = (abgleichAm, buchungen, offene = 0) => hinweiseBauen({ d: { kz: { kontostand_bank: { t: 'Differenz zur Bank: -5.00 €' }, abgleich_datum: { t: abgleichAm } } },
+    heute: '2026-12-21', kategorien: [], frei: 0, offene, buchungen, planAktiv: true });
+  assert.match(h('2026-12-15', [bank])[0].text, /Seit dem letzten Abgleich am 15\.12\./);
+  assert.match(h('2026-12-20', [bank])[0].text, /passt nicht zur Bank/);
+  // Eintrag vom 10.12., Bankdaten bis 20.12.: keine passende Bankbuchung mehr zu erwarten. Der vom 18.12. darf noch warten
+  const x = h('2026-12-20', [bank, eintrag('H-neu', '2026-12-18'), eintrag('H-alt', '2026-12-10')], 2);
+  assert.equal(x.filter((y) => y.buchung).length, 1);
+  assert.equal(x.find((y) => y.buchung).buchung, 'H-alt');
+  assert.match(nb(x.find((y) => y.buchung).text), /12,50 €, 10\.12\..*zählt er jetzt doppelt/);
+  assert.match(x.at(-1).text, /Ein eigener Eintrag wartet/);
+});
+
+test('Termine: Haushalt für den laufenden Monat, solange er nicht ganz überwiesen ist', () => {
+  const kz = { haushalt: { w: 600, t: '2027-02-01' } };
+  const offen = termineBauen({ kz, heute: '2026-12-28', monatEnde: '', haushaltOffen: 200 });
+  assert.deepEqual([offen[0].datum, nb(offen[0].text)], ['2027-01-01', '200 € überweisen, für diesen Monat noch offen']);
+  assert.equal(termineBauen({ kz, heute: '2027-01-05', monatEnde: '', haushaltOffen: 200 })[0].datum, '2027-01-05');
+  assert.equal(termineBauen({ kz, heute: '2026-12-28', monatEnde: '' })[0].datum, '2027-02-01');
 });

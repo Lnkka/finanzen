@@ -27,7 +27,7 @@ export function Start({ m }) {
         <${Held} m=${m} />
         <${Mission} m=${m} />
         ${m.hatUrlaub && m.planAktiv ? html`<${UntermStrich} m=${m} />` : null}
-        ${m.abschluss ? html`<${AbschlussKarte} m=${m} />` : null}
+        ${m.abschluss ? html`<${AbschlussKarte} m=${m} key=${m.abschluss.monat} />` : null}
         <${Hinweise} m=${m} />
       </div>
       <div class="start-seite">
@@ -95,7 +95,9 @@ function AbschlussKarte({ m }) {
   const a = m.abschluss;
   // Sind die Bankdaten alt, stimmt der errechnete Kontostand nicht mehr: dann nichts vorschlagen
   const veraltet = !!m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10;
-  const [text, setText] = useState(veraltet ? '' : String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ','));
+  // Solange nichts getippt ist, folgt das Feld dem errechneten Stand (auch wenn die Zahlen erst nachladen)
+  const [eingabe, setText] = useState(null);
+  const text = eingabe !== null ? eingabe : veraltet ? '' : String(Math.round((a.vorschlag || 0) * 100) / 100).replace('.', ',');
   const [laeuft, setLaeuft] = useState(false);
   const wert = zahlAusEingabe(text);
   const vorab = a.vorab || 0;
@@ -134,7 +136,7 @@ function Hinweise({ m }) {
   return html`<section class="karte">
     <h2 class="karten-titel">Darauf achten</h2>
     ${m.hinweise.length ? html`<ul class="hinweise">${m.hinweise.map((h) => h.art === 'ueber' ? html`<li key="ueber"><${Ueberzogen} h=${h} m=${m} /></li>` : html`<li>
-      <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
+      <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.buchung ? oeffne({ art: 'buchung', id: h.buchung }) : h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
         <span class="hinweis-punkt" aria-hidden="true"></span>
         <span class="hinweis-text">${h.text}</span>
         <${Icon} name="chevron" size=${18} />

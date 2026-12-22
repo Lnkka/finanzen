@@ -6,7 +6,7 @@ import {
   eur, eur0, datum, datumKurz, datumLang, plusTage, betragAusEingabe, eingabeKategorien, budgetmonat,
   PRIO_NAME, bmName, bmZeitraum, zielKategorien, wirkung, tageZwischen
 } from '../logic.js';
-import { stichwort } from '../import.js';
+import { regelVorschlag } from '../import.js';
 import { BuchungsListe, PRIO_KLASSE, typVon } from './teile.js';
 import { NeueKategorie, katAenderbar } from './kategorien.js';
 
@@ -157,7 +157,7 @@ const STATUS_LANG = {
 export function BuchungBlatt({ m, id }) {
   const b = m.buchungen.find((x) => x.id === id);
   const [aendern, setAendern] = useState(false);
-  const [merken, setMerken] = useState(true);
+  const [merkenWahl, setMerken] = useState(null);
   const [frage, setFrage] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   if (!b) return html`<${Leer} icon="search" titel="Buchung nicht gefunden" text="Sie wurde vielleicht gerade gelöscht." />`;
@@ -166,7 +166,9 @@ export function BuchungBlatt({ m, id }) {
   const loeschbar = eigen && (b.status === 'offen' || b.status === 'bar' || ausstehend);
   const aenderbar = !ausstehend && b.status !== 'zusammengeführt' && !!b.id;
   const typ = typVon(m, b.kategorie) || (m.typen && m.typen[b.kategorie]) || '';
-  const sw = eigen ? '' : stichwort(b.wer);
+  const regel = eigen ? { begriff: '', an: false } : regelVorschlag(b, m.buchungen);
+  const sw = regel.begriff;
+  const merken = merkenWahl === null ? regel.an : merkenWahl;
   const titel = eigen ? (b.zweck || b.kategorie) : b.wer;
 
   const neueKategorie = async (kat) => {
@@ -277,7 +279,7 @@ function kategorieVerlauf(m, name) {
 
 export function ZuordnenBlatt({ m }) {
   const [ueberspringen, setUeberspringen] = useState([]);
-  const [merken, setMerken] = useState(true);
+  const [merkenWahl, setMerken] = useState(null);
   const [laeuft, setLaeuft] = useState(false);
   const [geschafft, setGeschafft] = useState(0);
   const offen = m.unbekanntListe.filter((b) => !ueberspringen.includes(b.id));
@@ -287,11 +289,14 @@ export function ZuordnenBlatt({ m }) {
       text=${ueberspringen.length ? `${ueberspringen.length} übersprungen. Die kommen beim nächsten Mal wieder.` : 'Jede Buchung hat eine Kategorie.'}>
       <button class="btn primaer" onClick=${schliesse}>Fertig</button></${Leer}>`;
   }
-  const sw = stichwort(b.wer);
+  const regel = regelVorschlag(b, m.buchungen);
+  const sw = regel.begriff;
+  const merken = merkenWahl === null ? regel.an : merkenWahl;
   const waehle = async (kat) => {
     setLaeuft(true);
     try {
       await zuordnen(b.id, kat, merken && sw.length >= 3 ? sw : '');
+      setMerken(null);
       setGeschafft((n) => n + 1);
       vibriere(10);
     } catch (e) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
@@ -307,7 +312,7 @@ export function ZuordnenBlatt({ m }) {
     ${sw.length >= 3 ? html`<label class="schalter-zeile"><input type="checkbox" checked=${merken} onChange=${(e) => setMerken(e.target.checked)} />
       <span>Für „${sw}“ merken, damit es nächstes Mal automatisch geht</span></label>` : null}
     <${KategorieAuswahl} m=${m} betrag=${b.betrag} aktuell=${null} gesperrt=${laeuft} waehle=${waehle} />
-    <button class="btn leise breit" disabled=${laeuft} onClick=${() => setUeberspringen([...ueberspringen, b.id])}>Überspringen</button>
+    <button class="btn leise breit" disabled=${laeuft} onClick=${() => { setUeberspringen([...ueberspringen, b.id]); setMerken(null); }}>Überspringen</button>
   </div>`;
 }
 

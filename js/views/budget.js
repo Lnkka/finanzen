@@ -13,7 +13,7 @@ export function Budget({ m }) {
   return html`<div class="seite">
     <${Seitenkopf} titel="Budget" unter=${`${monatsZeitraum(m)} · noch ${m.tageRest} ${m.tageRest === 1 ? 'Tag' : 'Tage'}`} />
     <div class="kennzahlen">
-      <div class="kennzahl"><span>Einnahmen</span><b>${eur0(m.einnahmen)}</b><small>geplant ${eur0(m.einkommen)}</small></div>
+      <div class="kennzahl"><span>Einnahmen</span><b>${eur0(m.einnahmen)}</b><small>geplant ${eur0(m.einnahmenPlan)}</small></div>
       <div class="kennzahl"><span>Ausgaben</span><b>${eur0(m.ausgaben)}</b><small>bisher im Monat</small></div>
       <div class="kennzahl"><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : 'pos'}>${eur0(m.frei)}</b><small>${m.frei < 0 ? 'über dem Plan' : 'nicht verplant'}</small></div>
     </div>

@@ -439,6 +439,9 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .eingaenge-summe b { font-size: 18px; font-weight: 800; }
 .eingaenge-extra { margin: 10px 0 0; font-size: 13.5px; }
 
+.kontostand-zeile { display: flex; gap: 10px; margin-top: 12px; }
+.kontostand-zeile .eingabe { flex: 1; min-width: 0; }
+
 /* Kategorien über Budget */
 .ueber { padding: 4px 0 2px; }
 .ueber-kopf { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
