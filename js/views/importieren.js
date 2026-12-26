@@ -41,6 +41,7 @@ export function Import({ m }) {
   const [alleZeigen, setAlleZeigen] = useState(false);
   const eingabe = useRef(null);
   const z = useZustand();
+  const meinKonto = useRef(z.konto).current; // zu diesem Konto gehört diese Seite, auch wenn gerade gewechselt wird
   const letzteBank = m.buchungen.find((b) => b.quelle === 'Bank');
   const kontoIndex = z.konten.findIndex((k) => k.id === z.konto);
   const zielName = z.konten.length > 1 ? kontoName(z.konten[kontoIndex], kontoIndex) : '';
@@ -77,8 +78,8 @@ export function Import({ m }) {
 
   // Über „Teilen“ geschickte Datei gleich einlesen
   useEffect(() => {
-    if (!z.geteilt || schritt === 'lesen' || schritt === 'senden') return;
-    const f = z.geteilt;
+    if (!z.geteilt || z.geteilt.konto !== meinKonto || schritt === 'lesen' || schritt === 'senden') return;
+    const f = z.geteilt.datei;
     setze({ geteilt: null });
     setP(null); setErgebnis(null); setAlleZeigen(false);
     datei(f);

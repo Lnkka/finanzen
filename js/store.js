@@ -43,15 +43,20 @@ export const zustand = {
 if (zustand.verbindung && zustand.verbindung.demo) zustand.daten = null;
 
 const hoerer = new Set();
+let aenderung = 0; // zählt jede Änderung am Zustand
 export function setze(patch) {
   Object.assign(zustand, patch);
+  aenderung++;
   for (const f of hoerer) f();
 }
 export function useZustand() {
   const [, neu] = useState(0);
+  const gezeichnet = aenderung;
   useEffect(() => {
     const f = () => neu((x) => x + 1);
     hoerer.add(f);
+    // Zwischen dem ersten Zeichnen und dem Anmelden hier kann sich schon etwas geändert haben: dann nachziehen
+    if (aenderung !== gezeichnet) f();
     return () => hoerer.delete(f);
   }, []);
   return zustand;
@@ -351,7 +356,8 @@ export async function geteiltAnnehmen() {
       if (wahl.id !== zustand.konto) kontoWechseln(wahl.id);
     } catch (e) { /* dann bleibt das Konto, das vorn ist */ }
   }
-  setze({ geteilt: datei });
+  // Mit Zielkonto: Nur die Importseite dieses Kontos darf die Datei nehmen
+  setze({ geteilt: { datei, konto: zustand.konto } });
   navigiere('import');
 }
 export const importieren = mitToast(async (daten) => {

@@ -176,26 +176,43 @@ function Ueberzogen({ h, m }) {
   </div>`;
 }
 
-// Was am Monatsende übrig bleibt, wenn das Budget hält, und wie es die letzten Monate war
+// Budget im Monat, was davon jetzt noch da ist, was am Monatsende übrig bleibt und wie es die letzten Monate war
 function UntermStrich({ m }) {
   const s = m.strich;
   const knapp = s.gesamt < s.urlaub;
+  const b = m.budget;
+  const vorbei = m.alltag.monatVorbei;
   const max = Math.max(1, ...s.monate.map((x) => Math.abs(x.wert)));
   return html`<section class=${'karte unterm-strich' + (knapp ? ' knapp' : '')} aria-labelledby="strich-titel">
     <div class="karten-kopf zwischen">
       <h2 class="karten-titel" id="strich-titel">Unterm Strich</h2>
       <span class="leise-text">Monat bis ${datumKurz(m.monatEnde)}</span>
     </div>
+    <div class="budget-paar">
+      <div><span>Budget im Monat</span><b>${eur0(b.monat)}</b></div>
+      <div class=${'jetzt' + (b.jetzt < 0 ? ' minus' : '')}><span>Jetzt noch da</span><b>${eur0(b.jetzt)}</b></div>
+    </div>
+    <${Balken} anteil=${b.anteil} ton=${b.jetzt < 0 ? 'bad' : b.anteil > vorbei + 0.08 ? 'warn' : 'brand'} markierung=${vorbei} hoehe=${10} />
+    <p class="budget-stand">${b.jetzt < 0 ? html`Das Budget ist um <b>${eur0(-b.jetzt)}</b> überzogen.`
+      : html`<b>${Math.round(b.anteil * 100)} %</b> ausgegeben, <b>${Math.round(vorbei * 100)} %</b> des Monats sind vorbei (Strich).`}</p>
+    <details class="budget-rechnung">
+      <summary>So wird gerechnet<${Icon} name="chevron" size=${16} /></summary>
+      <dl class="strich-rechnung">
+        <div><dt>Einkommen</dt><dd>${eur(b.einkommen)}<small>${s.einnahmen >= b.einkommen - 0.5 ? 'alles da' : `${eur(s.einnahmen)} schon da`}</small></dd></div>
+        <div><dt>Feste Kosten</dt><dd>− ${eur(b.fest)}<small>zählen voll, auch wenn sie erst noch abgebucht werden</small></dd></div>
+        ${b.ruecklagen > 0 ? html`<div><dt>Rücklagen für Töpfe</dt><dd>− ${eur(b.ruecklagen)}</dd></div>` : null}
+        ${b.urlaub > 0 ? html`<div><dt>Urlaubskasse</dt><dd>− ${eur(b.urlaub)}</dd></div>` : null}
+        <div class="summe"><dt>Budget im Monat</dt><dd>${eur(b.monat)}</dd></div>
+        <div><dt>Davon ausgegeben</dt><dd>− ${eur(b.ausgegeben)}</dd></div>
+        <div class="summe"><dt>Jetzt noch da</dt><dd>${eur(b.jetzt)}</dd></div>
+      </dl>
+    </details>
     <p class="strich-zahl"><b>${eur0(Math.abs(s.gesamt))}</b> <span>${s.gesamt < 0 ? 'fehlen am Monatsende, auch wenn du ab jetzt im Budget bleibst' : 'bleiben am Monatsende, wenn du im Budget bleibst'}</span></p>
     <div class="strich-aufteilung">
       ${s.urlaub > 0 && s.gesamt > 0 ? html`<span class="strich-teil urlaub"><${Icon} name="sun" size=${15} />${eur0(Math.min(s.urlaub, Math.max(0, s.gesamt)))} Urlaubskasse</span>` : null}
       <span class=${'strich-teil' + (s.rest < 0 ? ' minus' : '')}>${s.rest < 0 ? `${eur0(-s.rest)} über dem Plan` : `${eur0(s.rest)} Puffer`}</span>
     </div>
     ${knapp ? html`<p class="hinweis-klein warn"><${Icon} name="info" size=${16} />So reicht es diesen Monat nicht für die volle Urlaubskasse. Spar bei den Wunsch-Ausgaben.</p>` : null}
-    <dl class="strich-rechnung">
-      <div><dt>Einnahmen</dt><dd>${eur0(s.einnahmenErw)}<small>${s.einnahmen >= s.einnahmenErw - 0.5 ? 'alles da' : `${eur0(s.einnahmen)} schon da`}</small></dd></div>
-      <div><dt>Ausgaben</dt><dd>− ${eur0(s.ausgabenErw)}<small>${eur0(s.ausgabenBisher)} bezahlt, Rest nach Budget</small></dd></div>
-    </dl>
     ${s.monate.length ? html`<div class="strich-verlauf">
       <p class="strich-verlauf-titel">Übrig in den letzten Monaten${s.schnitt !== null ? html` · Schnitt <b class=${s.schnitt < 0 ? 'neg' : 'pos'}>${eur0(s.schnitt)}</b>` : null}</p>
       <div class="strich-saeulen" role="list">${s.monate.map((x) => html`<div class="strich-saeule" role="listitem" aria-label=${`${bmName(x.monat)}: ${eur0(x.wert)} übrig`}>

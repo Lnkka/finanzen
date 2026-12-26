@@ -101,6 +101,10 @@ test('Verbinden über die Adresse', async () => {
   // Unterm Strich: Prognose mit Aufteilung und Vergleich der letzten Monate
   await page.waitForSelector('.unterm-strich');
   assert.match(await page.textContent('.unterm-strich .strich-zahl'), /bleiben am Monatsende/);
+  // Budget im Monat und was davon jetzt noch da ist
+  assert.match(await page.textContent('.unterm-strich .budget-paar'), /Budget im Monat\s*[\d.]+\s€\s*Jetzt noch da\s*-?[\d.]+\s€/);
+  await page.click('.unterm-strich .budget-rechnung summary');
+  assert.match(await page.textContent('.unterm-strich .budget-rechnung dl'), /Einkommen.*Feste Kosten.*Urlaubskasse.*Jetzt noch da/s);
   assert.ok((await page.locator('.unterm-strich .strich-saeule').count()) > 0);
   // Budget: Rechnung „Was bleibt übrig?“ mit aufklappbaren Posten
   await page.evaluate(() => { location.hash = 'budget'; });
@@ -256,7 +260,12 @@ test('Monatsabschluss kurz vor Monatsende', async () => {
   const karte = page.locator('.abschluss-karte');
   if (!(await karte.count())) { test.skip?.('Kein Abschluss fällig an diesem Tag'); return; }
   await page.fill('#abschluss-kontostand', '300,00');
-  assert.match(await karte.textContent(), /50,00/);
+  // Hat der neue Budgetmonat schon begonnen, rechnet die App dessen Buchungen heraus: Maßgeblich ist der Stand am alten Monatsende
+  const inhalt = await karte.textContent();
+  const alt = /Der alte Monat endete deshalb mit ([\d.]+,\d\d)/.exec(inhalt);
+  const zahl = (x) => Number(x.replace(/\./g, '').replace(',', '.'));
+  const extra = Math.max(0, (alt ? zahl(alt[1]) : 300) - 250);
+  assert.equal(zahl(/Extra in die Urlaubskasse([\d.]+,\d\d)/.exec(inhalt)[1]), Math.round(extra * 100) / 100);
   await karte.locator('.btn').click();
   await toastMit(/Monatsabschluss gespeichert/);
   await bis(async () => (await page.locator('.abschluss-karte').count()) === 0);
@@ -492,6 +501,8 @@ test('Zweites Konto: verbinden, über Reiter wechseln, getrennte Daten, wieder t
   let aussetzer = 0;
   const wacklig = (route) => (JSON.parse(route.request().postData() || '{}').a === 'importBasis' && aussetzer++ < 2 ? route.abort('connectionreset') : route.continue());
   await page.route('**/macros/**', wacklig);
+  // Die Seite zeichnet absichtlich spät: Die Datei darf nicht bei der Importseite des alten Kontos hängen bleiben
+  await page.addInitScript(() => { if (location.search.includes('geteilt')) window.requestAnimationFrame = () => 0; });
   await page.goto(BASIS + '?geteilt=1#import');
   await page.click('button:has-text("Nochmal versuchen mit „umsaetze_test.csv“")');
   await page.waitForSelector('.import-ziel');

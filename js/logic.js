@@ -375,6 +375,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
     eingaenge, einnahmenPlan: w('einnahmen_plan'),
     rechnung: kalkulation({ kategorien, eingabe: d.eingabe, katListe: d.katListe, einnahmenPlan: w('einnahmen_plan'), raten: d.raten, heute, planAktiv }),
+    budget: monatsBudget({ kategorien, eingabe: d.eingabe, einnahmenErw, urlaub: hatUrlaub ? Math.max(w('urlaub_ist'), urlaubFest) : 0 }),
     strich: untermStrich({ kategorien, einnahmen, einnahmenPlan: einnahmenErw, urlaubIst: w('urlaub_ist'), urlaubFest: hatUrlaub ? urlaubFest : 0,
       verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend') }),
     urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
@@ -450,6 +451,30 @@ export function einnahmenErwartet(eingaenge, einnahmen, plan) {
   if (!eingaenge) return Math.max(einnahmen, plan);
   const r = eingaenge.geplant.reduce((s, x) => s + Math.max(x.ist, x.plan), 0) + eingaenge.sonstige.reduce((s, x) => s + x.ist, 0);
   return Math.round(r * 100) / 100;
+}
+
+/**
+ * Budget zum Ausgeben: Was ist im Monat da, und was davon ist jetzt noch übrig?
+ * Vom erwarteten Einkommen gehen vorweg ab: feste Kosten (Muss, das man nicht unterwegs einträgt),
+ * Rücklagen (Monatsbetrag der Töpfe) und die Urlaubskasse. Der Rest ist das Budget. „Jetzt“ zieht ab,
+ * was davon schon ausgegeben ist. Feste Kosten zählen voll, auch wenn sie erst später abgebucht werden.
+ */
+export function monatsBudget({ kategorien, eingabe, einnahmenErw, urlaub = 0 }) {
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const imFormular = new Set((eingabe || []).filter((e) => e.typ !== 'Einnahme').map((e) => e.kategorie));
+  let fest = 0, ruecklagen = 0, ausgegeben = 0;
+  for (const k of kategorien || []) {
+    const ist = zahlOder0(k.ist), plan = zahlOder0(k.plan_budget), topf = k.topf === 'Ja';
+    if (!['Muss', 'Wichtig', 'Wunsch', 'Prüfen'].includes(k.typ)) continue;
+    if (k.typ === 'Muss' && !imFormular.has(k.kategorie)) fest += topf ? plan : Math.max(ist, plan);
+    else if (topf) ruecklagen += plan;
+    else ausgegeben += ist;
+  }
+  const monat = r2(zahlOder0(einnahmenErw) - fest - ruecklagen - zahlOder0(urlaub));
+  return {
+    einkommen: r2(zahlOder0(einnahmenErw)), fest: r2(fest), ruecklagen: r2(ruecklagen), urlaub: r2(zahlOder0(urlaub)),
+    monat, ausgegeben: r2(ausgegeben), jetzt: r2(monat - ausgegeben), anteil: monat > 0 ? Math.max(0, Math.min(1, ausgegeben / monat)) : 1
+  };
 }
 
 /**

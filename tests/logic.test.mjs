@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   budgetmonat, bmEnde, bmName, bmKurz, bmZeitraum, plusTage, tageZwischen, betragAusEingabe, zahlAusEingabe,
   katStatus, rang, serie, kalender, spielstand, modell, wirkung, zielKategorien, eingabeKategorien, neueId,
-  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation, ueberzogen, antwortVeraltet, hinweiseBauen, einnahmenErwartet
+  eur, eur0, vorzeichen, tagLabel, wannText, abschlussFaellig, termineBauen, geldeingaenge, untermStrich, kalkulation, ueberzogen, antwortVeraltet, hinweiseBauen, einnahmenErwartet, monatsBudget
 } from '../js/logic.js';
 
 const nb = (s) => s.replace(/\u00a0|\u202f/g, ' ');
@@ -502,4 +502,31 @@ test('Termine: Haushalt für den laufenden Monat, solange er nicht ganz überwie
   assert.deepEqual([offen[0].datum, nb(offen[0].text)], ['2027-01-01', '200 € überweisen, für diesen Monat noch offen']);
   assert.equal(termineBauen({ kz, heute: '2027-01-05', monatEnde: '', haushaltOffen: 200 })[0].datum, '2027-01-05');
   assert.equal(termineBauen({ kz, heute: '2026-12-28', monatEnde: '' })[0].datum, '2027-02-01');
+});
+
+test('Budget im Monat und jetzt: vorweg ab gehen feste Kosten, Rücklagen und Urlaub; passt zu Puffer und Unterm Strich', () => {
+  const kategorien = [
+    { kategorie: 'Miete', typ: 'Muss', plan_budget: 600, ist: 0 }, // noch nicht abgebucht, zählt trotzdem voll
+    { kategorie: 'Rate', typ: 'Muss', plan_budget: 100, ist: 120 }, // teurer als geplant
+    { kategorie: 'Verein', typ: 'Muss', plan_budget: 7, ist: 84, topf: 'Ja' }, // Topf: nur der Monatsbetrag
+    { kategorie: 'Lebensmittel', typ: 'Muss', plan_budget: 100, ist: 70 },
+    { kategorie: 'Apotheke', typ: 'Muss', plan_budget: 145, ist: 200, topf: 'Ja' },
+    { kategorie: 'Bargeld', typ: 'Wichtig', plan_budget: 150, ist: 0 },
+    { kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 80, ist: 110 },
+    { kategorie: 'Unbekannt', typ: 'Prüfen', plan_budget: 0, ist: 15 },
+    { kategorie: 'Urlaubskasse', typ: 'Sparen', plan_budget: 100, ist: 100 },
+    { kategorie: 'Durchlauf', typ: 'Ignorieren', plan_budget: 0, ist: 173 }
+  ];
+  const eingabe = ['Lebensmittel', 'Apotheke', 'Shopping'].map((kategorie) => ({ kategorie, typ: 'Muss' }));
+  const b = monatsBudget({ kategorien, eingabe, einnahmenErw: 1500, urlaub: 100 });
+  assert.deepEqual([b.fest, b.ruecklagen, b.urlaub], [600 + 120 + 7, 145, 100]);
+  assert.equal(b.monat, 1500 - 727 - 145 - 100);
+  assert.equal(b.ausgegeben, 70 + 110 + 15);
+  assert.equal(b.jetzt, 528 - 195);
+  // Gegenprobe: Was jetzt noch da ist, minus die noch offenen Budgets, ist genau der Puffer aus „Unterm Strich“
+  const offeneBudgets = (100 - 70) + 150;
+  assert.equal(b.jetzt - offeneBudgets, untermStrich({ kategorien, einnahmen: 1500, einnahmenPlan: 1500, urlaubIst: 100, urlaubFest: 100 }).rest);
+  // Überzogen
+  const u = monatsBudget({ kategorien: [{ kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 80, ist: 300 }], eingabe, einnahmenErw: 200 });
+  assert.deepEqual([u.jetzt, u.anteil], [-100, 1]);
 });
