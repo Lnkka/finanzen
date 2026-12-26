@@ -857,12 +857,24 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 }
 
 /* ---- Konto-Reiter (mehrere Konten) ---- */
-.konto-reiter { display: flex; gap: 4px; max-width: 1180px; margin: 0 auto 14px; padding: 4px; border-radius: 14px; background: var(--karte-2); border: 1px solid var(--linie); }
+.konto-leiste { display: flex; align-items: center; gap: 8px; max-width: 1180px; margin: 0 auto 14px; }
+.konto-plus { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; border: 1px dashed var(--linie); background: var(--karte-2); color: var(--brand-text); }
+.konto-plus:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.konto-dazu { display: flex; justify-content: flex-end; max-width: 1180px; margin: -6px auto 2px; }
+.konto-knopf > span { overflow: hidden; text-overflow: ellipsis; }
+.konto-knopf .ic { flex: none; }
+.konto-reiter { flex: 1; min-width: 0; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--karte-2); border: 1px solid var(--linie); }
 .konto-knopf { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px;
   background: none; color: var(--text-2); font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
 .konto-knopf.an { background: var(--karte); color: var(--text); box-shadow: 0 1px 3px rgba(15, 35, 48, .14); }
 .konto-knopf:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.konto-formular { display: grid; gap: 12px; }
+.konto-formular { display: grid; gap: 14px; }
+.konto-formular .leise-text { margin: 0; }
+.konto-formular .abschnitt-titel { margin: 6px 0 -4px; }
+.konto-formular > .text-knopf { justify-self: start; }
+.betrag-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; }
+.datei-knopf { cursor: pointer; position: relative; }
+.datei-knopf:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* Kategorien anlegen und ändern */
 .kat-formular { display: grid; gap: 14px; }

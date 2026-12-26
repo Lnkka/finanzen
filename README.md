@@ -47,3 +47,8 @@ Die Server- und Browser-Tests (`tests/dev-server.mjs`, `tests/e2e.mjs`) brauchen
 - `sw.js`, `manifest.webmanifest`, `icons/` – Offline-Betrieb und Installation
 - `apps-script/` – Server in der Google-Tabelle
 - `vendor/` – Preact/htm und QR-Code-Erzeugung (Lizenzen in `vendor/LIZENZEN.txt`)
+
+## Eigenes Konto ohne Google-Tabelle
+
+In der App über das **+** neben den Reitern (oder Mehr → Eigenes Konto anlegen). Das Konto liegt nur im Browser-Speicher
+dieses Geräts (`js/lokal.js` rechnet statt der Tabelle). Sichern und Umziehen geht als Datei unter Mehr → Sichern und umziehen.

@@ -1,5 +1,6 @@
 // Verbindung zur Google-Tabelle (Apps-Script-Web-App) und lokaler Speicher.
 import { demoAnfrage } from './demo.js';
+import { lokalAnfrage } from './lokal.js';
 
 export const SCHLUESSEL = {
   verbindung: 'fz.verbindung',
@@ -61,6 +62,9 @@ async function einmal(verbindung, aktion, daten, { zeit = 30000 } = {}) {
   if (!verbindung) throw new ServerFehler('schluessel', 'Noch nicht verbunden.');
   if (verbindung.demo) {
     try { return await demoAnfrage(aktion, daten); } catch (e) { throw new ServerFehler(e.code || 'demo', e.message); }
+  }
+  if (verbindung.lokal) {
+    try { return await lokalAnfrage(verbindung.id, aktion, daten); } catch (e) { throw new ServerFehler(e.code || 'lokal', e.message); }
   }
   const body = JSON.stringify({ a: aktion, k: verbindung.k, ...daten });
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;

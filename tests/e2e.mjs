@@ -569,6 +569,133 @@ test('Neue Version: Hinweis erscheint und „Neu laden“ aktiviert sie', async 
   await steuer('swZusatz=');
 });
 
+test('App kommt nach vorn: frische Zahlen sofort, auch wenn ein alter Abruf hängt', async () => {
+  await page.goto(BASIS + '#start');
+  await page.waitForSelector('.held');
+  const stand = () => page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).stand);
+  const nachVorn = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(2600);
+  const a = await stand();
+  await nachVorn();
+  await bis(async () => (await stand()) !== a, 5000);
+  // Abruf hängt (Handy war im Schlaf): Beim Zurückkehren nicht darauf warten, sondern neu fragen
+  await steuer('verzoegerung=25000');
+  await page.waitForTimeout(2200);
+  const b = await stand();
+  await nachVorn();
+  await page.waitForTimeout(8300);
+  await steuer('verzoegerung=0');
+  assert.equal(await stand(), b);
+  await nachVorn();
+  await bis(async () => (await stand()) !== b, 5000);
+});
+
+test('Neue Version beim Öffnen: wird von selbst übernommen, aber nie mitten in einer Eingabe', async () => {
+  await steuer('swZusatz=auto-' + Date.now());
+  // mitten in der Eingabe: nur anbieten
+  await page.keyboard.press('n');
+  await page.waitForSelector('.blatt .betrag-eingabe');
+  await page.fill('.blatt .betrag-eingabe', '12');
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+  await bis(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(1200);
+  assert.equal(await page.inputValue('.blatt .betrag-eingabe'), '12');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.blatt', { state: 'detached' });
+  // danach in den Vordergrund geholt: übernimmt die neue Fassung ohne Knopf
+  await Promise.all([page.waitForEvent('load', { timeout: 15000 }), page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))]);
+  await page.waitForSelector('.held');
+  assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting), false);
+  await steuer('swZusatz=');
+});
+
+test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen, wieder einlesen', async () => {
+  const k = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, acceptDownloads: true });
+  const p = await k.newPage();
+  beobachte(p, 'Eigenes');
+  const fremd = [];
+  // Zuerst wie bei der Partnerin: Das Gerät hat schon ein geteiltes Konto
+  const v = await page.evaluate(() => localStorage.getItem('fz.verbindung'));
+  await p.goto(BASIS);
+  await p.evaluate((x) => localStorage.setItem('fz.verbindung', x), v);
+  await p.reload();
+  await p.waitForSelector('.held');
+  await feiernWeg(p);
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, 'eigenes-0.png') });
+  await p.click('.konto-dazu button');
+  await p.waitForSelector('#konto-neu');
+  await p.click('#konto-neu button[type=submit]');
+  assert.match(await p.textContent('#konto-neu .feld-fehler'), /Kontostand/);
+  const feld = (t) => p.locator(`#konto-neu label.feld:has-text("${t}") input`);
+  await feld('Name').fill('Meins');
+  await feld('Kontostand jetzt').fill('812,40');
+  await feld('Einkommen').fill('1600');
+  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, 'eigenes-1.png') });
+  await p.click('#konto-neu button[type=submit]');
+  await feld('Wohnen & Haushalt').fill('500');
+  await feld('Lebensmittel').fill('250');
+  await feld('In die Urlaubskasse').fill('100');
+  assert.match(await p.textContent('#konto-neu .wirkung'), /750/);
+  if (FOTOS) await p.locator('.blatt').screenshot({ path: path.join(FOTOS, 'eigenes-2.png') });
+  await p.click('#konto-neu button[type=submit]');
+  await p.waitForSelector('.feier');
+  await feiernWeg(p);
+  await p.waitForSelector('.konto-knopf.an:has-text("Meins")');
+  // Ab jetzt darf aus diesem Konto nichts ins Netz gehen
+  p.on('request', (r) => { if (!r.url().startsWith(BASIS) && !r.url().startsWith('blob:')) fremd.push(r.url()); });
+  await eintragen('13,37', 0, p);
+  await bis(async () => (await p.textContent('.held-fuss')).includes('799,03'));
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.waitForTimeout(400);
+  await feiernWeg(p);
+  assert.equal(await p.locator('text=passt nicht zur Bank').count(), 0);
+  if (FOTOS) { await p.waitForTimeout(6000); await p.screenshot({ path: path.join(FOTOS, 'eigenes-3.png'), fullPage: true }); }
+  // Neustart: alles noch da
+  await p.reload();
+  await p.waitForSelector('.konto-knopf.an:has-text("Meins")');
+  assert.match(await p.textContent('.held-fuss'), /799,03/);
+  for (const r of ['budget', 'ziele', 'buchungen', 'verlauf', 'import', 'mehr']) { await p.evaluate((x) => { location.hash = x; }, r); await p.waitForTimeout(250); assert.ok(await p.locator('.seite').count(), r); if (FOTOS) await p.screenshot({ path: path.join(FOTOS, `eigenes-${r}.png`), fullPage: true }); }
+  assert.equal(await p.locator('.menue-eintrag:has-text("Gerät verbinden")').count(), 0, 'kein QR-Code für dieses Konto');
+  assert.equal(await p.locator('.konto-plus').count(), 1);
+  // Sichern
+  await p.click('.menue-eintrag:has-text("Sichern und umziehen")');
+  if (FOTOS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(FOTOS, 'eigenes-sicherung.png') }); }
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Jetzt als Datei sichern")')]);
+  const datei = await dl.path();
+  assert.match(dl.suggestedFilename(), /^Finanzen-Sicherung-\d{4}-\d\d-\d\d\.json$/);
+  assert.deepEqual(fremd, []);
+  // Einstellen
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.blatt', { state: 'detached' });
+  await p.click('.menue-eintrag:has-text("Konto einstellen")');
+  await p.locator('.blatt label.feld:has-text("Name") input').fill('Privat');
+  await p.click('.blatt button[type=submit]');
+  await p.waitForSelector('.konto-knopf.an:has-text("Privat")');
+  // Auf dem ersten Gerät ist davon nichts zu sehen, auch nicht in der Tabelle
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).some((x) => x.startsWith('fz.lokal'))), false);
+  assert.equal((await handyZeilen(13.37)).length, 0);
+  // Löschen räumt alles weg, das andere Konto bleibt
+  await p.click('button:has-text("„Privat“ löschen")');
+  await p.click('.frage-zeile .btn.gefahr');
+  await p.waitForSelector('.konto-reiter', { state: 'detached' });
+  assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('fz.lokal') || /^fz\..+\.k/.test(x))), []);
+  // Einlesen auf einem ganz neuen Gerät
+  const k2 = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
+  const q = await k2.newPage();
+  beobachte(q, 'Umzug');
+  await q.goto(BASIS);
+  await q.click('button:has-text("Eigenes Konto anlegen")');
+  await q.click('button:has-text("Ich habe schon eine Sicherung")');
+  await q.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  assert.match(await q.textContent('.feld-fehler'), /keine Sicherung/);
+  await q.setInputFiles('input[type=file]', { name: 's.json', mimeType: 'application/json', buffer: fs.readFileSync(datei) });
+  await q.waitForSelector('.held');
+  assert.match(await q.textContent('.held-fuss'), /799,03/);
+  await k2.close();
+  await k.close();
+});
+
 test('Installierbar (Manifest und Offline-Speicher)', async () => {
   const cdp = await ctx.newCDPSession(page);
   const { errors } = await cdp.send('Page.getAppManifest');

@@ -2,7 +2,7 @@
 import { html, useState } from '../lib.js';
 import { oeffne, navigiere, abhaken, abschliessen, zustand } from '../store.js';
 import { Icon, Balken, Zahl } from '../ui.js';
-import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen, bmEnde, bmName, bmKurz, vorzeichen } from '../logic.js';
+import { eur, eur0, datumLang, gruss, datumKurz, datum, wannText, zahlAusEingabe, monatName, tageZwischen, plusTage, bmEnde, bmName, bmKurz, vorzeichen } from '../logic.js';
 import { BuchungZeile } from './teile.js';
 
 export function Start({ m }) {
@@ -88,7 +88,8 @@ function Held({ m }) {
     </div>`}
     <div class="held-fuss">
       <div><span>Kontostand</span><b><${Zahl} wert=${m.kontostand} format=${eur} /></b></div>
-      <div><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : ''}><${Zahl} wert=${m.frei} format=${eur} /></b></div>
+      ${vorEinplan ? html`<div><span>Dein Plan startet am</span><b>${datumKurz(plusTage(m.monatEnde, 1))}</b></div>`
+        : html`<div><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : ''}><${Zahl} wert=${m.frei} format=${eur} /></b></div>`}
     </div>
   </section>`;
 }
@@ -164,7 +165,7 @@ function Hinweise({ m }) {
   return html`<section class="karte">
     <h2 class="karten-titel">Darauf achten</h2>
     ${m.hinweise.length ? html`<ul class="hinweise">${m.hinweise.map((h) => h.art === 'ueber' ? html`<li key="ueber"><${Ueberzogen} h=${h} m=${m} /></li>` : html`<li>
-      <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.buchung ? oeffne({ art: 'buchung', id: h.buchung }) : h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
+      <button class=${'hinweis ton-' + h.ton} onClick=${() => (h.blatt ? oeffne(h.blatt) : h.buchung ? oeffne({ art: 'buchung', id: h.buchung }) : h.ziel === 'zuordnen' ? oeffne('zuordnen') : navigiere(h.ziel))}>
         <span class="hinweis-punkt" aria-hidden="true"></span>
         <span class="hinweis-text">${h.text}</span>
         <${Icon} name="chevron" size=${18} />

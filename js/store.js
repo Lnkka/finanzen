@@ -4,6 +4,7 @@ import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, Serv
 import { heuteIso, neueId, spielstand, eur, antwortVeraltet } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
+import { lokalAnlegen, lokalDaten, lokalLoeschen, lokalUid, lokalSicherung, lokalEinspielen, sicherungLesen } from './lokal.js';
 import { plan, dateiText, kontoFuerDatei } from './import.js';
 
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
@@ -19,16 +20,19 @@ function kontenLesen() {
 }
 const startKonten = kontenLesen();
 const sk = (name) => kontoKey(name, zustand.konto);
+/** Letzter bekannter Stand eines Kontos. Bei einem Konto nur auf diesem Gerät ist das der echte Stand. */
+const datenLesen = (id) => { const v = lies(kontoKey('verbindung', id), null); return v && v.lokal ? lokalDaten(id) : lies(kontoKey('daten', id), null); };
 const warteLesen = (id) => lies(kontoKey('warte', id), []).map((e) => ({ ...e, zustand: 'wartet' }));
 
 export const zustand = {
   konten: startKonten.liste,
   konto: startKonten.aktiv,
   verbindung: lies(kontoKey('verbindung', startKonten.aktiv), null),
-  daten: lies(kontoKey('daten', startKonten.aktiv), null),
+  daten: datenLesen(startKonten.aktiv),
   ausstehend: warteLesen(startKonten.aktiv),
   laedt: false,
   geladenUm: 0,
+  geprueftUm: 0,
   fehler: null,
   online: online(),
   toast: null,
@@ -134,21 +138,23 @@ function kontenMerken(id, daten) {
 function datenUebernehmen(daten, id = zustand.konto) {
   if (!daten) return;
   const demo = zustand.verbindung && zustand.verbindung.demo;
+  const lokal = !!(lies(kontoKey('verbindung', id), null) || {}).lokal && !demo;
   if (id !== zustand.konto) { // Antwort für ein Konto, das nicht mehr vorn ist
-    if (zustand.konten.some((k) => k.id === id) && !antwortVeraltet(daten, lies(kontoKey('daten', id), null))) schreib(kontoKey('daten', id), daten);
+    if (!lokal && zustand.konten.some((k) => k.id === id) && !antwortVeraltet(daten, lies(kontoKey('daten', id), null))) schreib(kontoKey('daten', id), daten);
     return;
   }
   if (!demo && antwortVeraltet(daten, zustand.daten)) { setze({ geladenUm: Date.now() }); return; }
-  if (!demo) { schreib(sk('daten'), daten); kontenMerken(id, daten); }
+  if (!demo) { if (!lokal) schreib(sk('daten'), daten); kontenMerken(id, daten); }
   setze({ daten, geladenUm: Date.now(), fehler: zustand.fehler && zustand.fehler.code === 'schluessel' ? null : zustand.fehler });
   pruefeFeiern();
 }
 
-let ladeNr = 0;
+let ladeNr = 0, ladeSeit = 0;
 export async function laden({ still = false } = {}) {
   if (!zustand.verbindung || zustand.laedt) return;
   const nr = ++ladeNr, id = zustand.konto;
-  setze({ laedt: true });
+  ladeSeit = Date.now();
+  setze({ laedt: true, geprueftUm: Date.now() });
   try {
     const r = await anfrage(zustand.verbindung, 'laden');
     if (nr !== ladeNr) { datenUebernehmen(r.daten, id); return; }
@@ -156,6 +162,7 @@ export async function laden({ still = false } = {}) {
     datenUebernehmen(r.daten, id);
   } catch (e) {
     if (nr !== ladeNr) return;
+    setze({ geprueftUm: 0 }); // beim nächsten Anlass gleich wieder versuchen
     if (e instanceof ServerFehler) setze({ fehler: { code: e.code || 'fehler', text: e.message } });
     else if (!still || !zustand.daten) setze({ fehler: { code: 'netz', text: fehlerText(e) } });
   } finally {
@@ -165,7 +172,10 @@ export async function laden({ still = false } = {}) {
 }
 
 export function aktualisierenWennAlt(maxAlter = 60000) {
-  if (zustand.verbindung && Date.now() - zustand.geladenUm > maxAlter) laden({ still: true });
+  if (!zustand.verbindung) return;
+  // War das Handy im Schlaf, kommt die Antwort auf eine alte Anfrage oft nie an: dann neu fragen statt darauf zu warten
+  if (zustand.laedt && Date.now() - ladeSeit > 8000) { ladeNr++; setze({ laedt: false }); }
+  if (Date.now() - zustand.geprueftUm > maxAlter) laden({ still: true });
 }
 
 // ------------------------------------------------------------------ Einträge mit Warteschlange
@@ -349,7 +359,7 @@ export async function geteiltAnnehmen() {
     try {
       const p = plan({ text: await dateiText(datei), basis: {} });
       const konten = zustand.konten.map((k) => {
-        const d = lies(kontoKey('daten', k.id), null) || {};
+        const d = datenLesen(k.id) || {};
         return { id: k.id, bank: k.bank || '', ids: [...(d.buchungen || []), ...(d.unbekannt || [])].map((b) => b && b.id).filter(Boolean) };
       });
       const wahl = kontoFuerDatei(p, konten, zustand.konto);
@@ -367,8 +377,12 @@ export const importieren = mitToast(async (daten) => {
 });
 
 /** Nur den Kontostand laut Bank eintragen: Die Tabelle vergleicht ihn mit den Buchungen. */
-export const kontostandAbgleichen = mitToast(async (kontostand) => {
-  await aktion('importieren', { zeilen: [], zusammen: [], regeln: [], kontostand, zugeordnet: 0 });
+export const kontostandAbgleichen = mitToast(async (kontostand, uebernehmen = false) => {
+  const info = await aktion('importieren', { zeilen: [], zusammen: [], regeln: [], kontostand, zugeordnet: 0, ...(uebernehmen ? { uebernehmen } : {}) });
+  if (info.angepasst) {
+    toast({ text: `Kontostand übernommen. ${eur(Math.abs(info.angepasst))} ${info.angepasst < 0 ? 'weniger' : 'mehr'} als eingetragen.`, dauer: 6000 });
+    return;
+  }
   const text = ((zustand.daten && zustand.daten.kz && zustand.daten.kz.kontostand_bank) || {}).t || '';
   const stimmt = text.startsWith('stimmt');
   toast({ ton: stimmt ? 'good' : 'bad', text: stimmt ? 'Kontostand stimmt mit der Bank überein.' : `${text}. Fehlt eine Buchung? Dann den Kontoauszug importieren.`, dauer: stimmt ? 4000 : 8000 });
@@ -378,8 +392,10 @@ export const kontostandAbgleichen = mitToast(async (kontostand) => {
 
 const neueKontoId = () => 'k' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 const istDemo = () => !!(zustand.verbindung && zustand.verbindung.demo);
+export const istLokal = () => !!(zustand.verbindung && zustand.verbindung.lokal);
 const gleicheAdresse = (a, b) => String(a || '').trim() === String(b || '').trim();
 function kontoMitAdresse(url) {
+  if (!url) return null;
   return zustand.konten.find((k) => gleicheAdresse((lies(kontoKey('verbindung', k.id), {}) || {}).url, url)) || null;
 }
 /** Legt ein Konto an (oder aktualisiert seinen Schlüssel) und holt es nach vorn. */
@@ -394,7 +410,7 @@ function kontoAnlegen(v, daten) {
   if (daten) schreib(kontoKey('daten', id), daten); else if (!vorhanden) loesche(kontoKey('daten', id));
   ladeNr++;
   frischVerbunden = !vorhanden;
-  setze({ konten, konto: id, verbindung: v, daten: daten || (vorhanden ? lies(kontoKey('daten', id), null) : null), ausstehend: warteLesen(id),
+  setze({ konten, konto: id, verbindung: v, daten: daten || (vorhanden ? datenLesen(id) : null), ausstehend: warteLesen(id),
     fehler: null, laedt: false, geladenUm: 0, feiern: [] });
   if (daten) { kontenMerken(id, daten); pruefeFeiern(); }
   return { id, neu: !vorhanden, erstes };
@@ -432,10 +448,81 @@ export function kontoWechseln(id) {
   schreib(SCHLUESSEL.aktiv, id);
   ladeNr++;
   frischVerbunden = false;
-  setze({ konto: id, verbindung: v, daten: lies(kontoKey('daten', id), null), ausstehend: warteLesen(id), fehler: null, laedt: false, geladenUm: 0, feiern: [], overlay: null, toast: null });
+  setze({ konto: id, verbindung: v, daten: datenLesen(id), ausstehend: warteLesen(id), fehler: null, laedt: false, geladenUm: 0, feiern: [], overlay: null, toast: null });
   laden({ still: !!zustand.daten });
   return true;
 }
+
+// ------------------------------------------------------------------ Konto nur auf diesem Gerät
+
+const neueUid = () => 'u' + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Holt ein frisch gespeichertes Geräte-Konto nach vorn. */
+function lokalZeigen(id, neu) {
+  const v = { lokal: true, id };
+  const daten = lokalDaten(id);
+  const gespeichert = schreib(kontoKey('verbindung', id), v);
+  const konten = neu ? [...zustand.konten, { id, art: 'privat', lokal: true, name: kontoInfo(daten).name }] : zustand.konten;
+  if (!daten || !gespeichert || !schreib(SCHLUESSEL.konten, konten)) {
+    if (neu) { lokalLoeschen(id); loesche(kontoKey('verbindung', id)); }
+    throw new ServerFehler('eingabe', 'Der Speicher dieses Geräts ist voll. Es wurde nichts angelegt.');
+  }
+  schreib(SCHLUESSEL.aktiv, id);
+  ladeNr++;
+  frischVerbunden = neu;
+  setze({ konten, konto: id, verbindung: v, daten, ausstehend: warteLesen(id), fehler: null, laedt: false, geladenUm: Date.now(), geprueftUm: Date.now(), feiern: [], toast: null });
+  kontenMerken(id, daten);
+  pruefeFeiern();
+  // Den Browser bitten, die Daten bei knappem Speicher nicht von selbst zu löschen
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ältere Browser */ }
+}
+const freieId = () => (zustand.konten.length ? neueKontoId() : '');
+function nichtMittendrin() {
+  if (schreibtGerade()) throw new ServerFehler('beschaeftigt', 'Einen Moment, es wird noch gespeichert. Bitte gleich noch einmal versuchen.');
+}
+
+/** Legt ein eigenes Konto an, das nur auf diesem Gerät liegt. */
+export function lokalesKontoAnlegen(angaben) {
+  nichtMittendrin();
+  const id = freieId();
+  lokalAnlegen(id, angaben, neueUid());
+  lokalZeigen(id, true);
+}
+
+/** Liest eine Sicherungsdatei. Gibt { stand, vorhanden } zurück; vorhanden = dasselbe Konto gibt es hier schon. */
+export async function sicherungPruefen(datei) {
+  if (datei.size > 8 * 1024 * 1024) throw new ServerFehler('eingabe', 'Die Datei ist zu groß für eine Sicherung.');
+  const stand = sicherungLesen(await datei.text());
+  const vorhanden = stand.uid ? zustand.konten.find((k) => k.lokal && lokalUid(k.id) === stand.uid) : null;
+  return { stand, vorhanden: vorhanden ? vorhanden.id : null };
+}
+export function sicherungEinspielen({ stand, vorhanden }) {
+  nichtMittendrin();
+  const neu = vorhanden === null;
+  const id = neu ? freieId() : vorhanden;
+  lokalEinspielen(id, stand.uid ? stand : { ...stand, uid: neueUid() });
+  if (!neu) loesche(kontoKey('warte', id));
+  lokalZeigen(id, neu);
+}
+
+/** Speichert das Konto als Datei in den Downloads. */
+export const sichern = mitToast(async () => {
+  const id = zustand.konto;
+  const url = URL.createObjectURL(new Blob([lokalSicherung(id)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Finanzen-Sicherung-${heuteIso()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  await aktion('gesichert', {});
+  toast({ text: 'Sicherung gespeichert. Du findest sie bei den Downloads.', dauer: 6000 });
+});
+export const kontoEinstellen = mitToast(async (d) => {
+  await aktion('konto', d);
+  toast({ text: 'Konto gespeichert.', dauer: 3000 });
+});
 
 export function demoStarten() {
   demoZuruecksetzen();
@@ -449,6 +536,7 @@ export function demoStarten() {
 export function trennen() {
   const id = zustand.konto;
   ladeNr++;
+  if (istLokal()) lokalLoeschen(id);
   if (!istDemo()) for (const k of ['verbindung', 'daten', 'warte', 'gefeiert']) loesche(kontoKey(k, id));
   demoZuruecksetzen();
   const konten = istDemo() ? zustand.konten : zustand.konten.filter((k) => k.id !== id);
@@ -456,7 +544,7 @@ export function trennen() {
   const naechstes = konten.length ? konten[0].id : '';
   if (konten.length) schreib(SCHLUESSEL.aktiv, naechstes);
   const v = konten.length ? lies(kontoKey('verbindung', naechstes), null) : null;
-  setze({ konten, konto: naechstes, verbindung: v, daten: v ? lies(kontoKey('daten', naechstes), null) : null, ausstehend: v ? warteLesen(naechstes) : [],
+  setze({ konten, konto: naechstes, verbindung: v, daten: v ? datenLesen(naechstes) : null, ausstehend: v ? warteLesen(naechstes) : [],
     fehler: null, laedt: false, geladenUm: 0, feiern: [], overlay: null, toast: null });
   navigiere('start');
   if (v) laden({ still: !!zustand.daten });

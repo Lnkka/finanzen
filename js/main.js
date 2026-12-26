@@ -2,7 +2,7 @@
 import { html, render, useMemo, useEffect } from './lib.js';
 import {
   zustand, setze, useZustand, laden, aktualisierenWennAlt, abarbeiten, oeffne, schliesse, navigiere, toast, toastZu,
-  verbindungUebernehmen, wendeDesignAn, trennen, kontoWechseln, geteiltAnnehmen
+  verbindungUebernehmen, wendeDesignAn, trennen, kontoWechseln, istLokal, geteiltAnnehmen
 } from './store.js';
 import { modell, heuteIso, eur0 } from './logic.js';
 import { Icon, Blatt, Leer } from './ui.js';
@@ -15,6 +15,7 @@ import { EintragBlatt, BuchungBlatt, KategorieBlatt, ZuordnenBlatt, ZielBlatt, K
 import { KategorienBlatt, KatNeuBlatt, KatAendernBlatt } from './views/kategorien.js';
 import { Import } from './views/importieren.js';
 import { Einrichtung, VerbindenFormular } from './views/einrichtung.js';
+import { KontoNeu, SicherungBlatt, KontoEinstellenBlatt } from './views/eigenes.js';
 import { Feier } from './views/feier.js';
 
 const ROUTEN = ['start', 'budget', 'ziele', 'mehr', 'buchungen', 'verlauf', 'import'];
@@ -53,7 +54,8 @@ function SyncStatus() {
   const z = zustand;
   const warten = z.ausstehend.filter((e) => e.zustand === 'wartet').length;
   let text, icon = 'refresh', ton = '';
-  if (z.laedt) { text = 'Aktualisiere …'; ton = 'dreht'; }
+  if (istLokal()) { text = 'Nur auf diesem Gerät'; icon = 'check'; }
+  else if (z.laedt) { text = 'Aktualisiere …'; ton = 'dreht'; }
   else if (!z.online) { text = warten ? `Offline · ${warten} wartet` : 'Offline'; icon = 'cloudoff'; ton = 'warn'; }
   else if (warten) { text = `${warten} wartet auf Übertragung`; icon = 'cloudoff'; ton = 'warn'; }
   else text = z.geladenUm ? `Aktuell · ${new Date(z.geladenUm).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Bereit';
@@ -61,10 +63,14 @@ function SyncStatus() {
     <${Icon} name=${icon} size=${16} /><span>${text}</span></button>`;
 }
 
-/** Reiter zum Wechseln zwischen den Konten. Erscheint erst, wenn es mehr als ein Konto gibt. */
+/** Reiter zum Wechseln zwischen den Konten, mit + für ein eigenes Konto. Bei nur einem Konto steht dort nur der Knopf zum Anlegen. */
 function KontoReiter() {
   const z = zustand;
-  if (z.konten.length < 2 || (z.verbindung && z.verbindung.demo)) return null;
+  if (z.verbindung && z.verbindung.demo) return null;
+  if (z.konten.length < 2) {
+    // Nur auf der Startseite, damit es sonst nicht stört
+    return z.route === 'start' && z.daten ? html`<div class="konto-dazu"><button class="text-knopf" onClick=${() => oeffne('kontoNeu')}><${Icon} name="plus" size=${16} />Eigenes Konto</button></div>` : null;
+  }
   const taste = (e, i) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!d) return;
@@ -72,11 +78,12 @@ function KontoReiter() {
     const ziel = z.konten[(i + d + z.konten.length) % z.konten.length];
     if (kontoWechseln(ziel.id)) requestAnimationFrame(() => { const el = document.querySelector('.konto-reiter [aria-selected="true"]'); if (el) el.focus(); });
   };
-  return html`<div class="konto-reiter" role="tablist" aria-label="Konto">
+  return html`<div class="konto-leiste"><div class="konto-reiter" role="tablist" aria-label="Konto">
     ${z.konten.map((k, i) => html`<button role="tab" aria-selected=${k.id === z.konto} tabindex=${k.id === z.konto ? 0 : -1}
       class=${'konto-knopf' + (k.id === z.konto ? ' an' : '')} onClick=${() => kontoWechseln(k.id)} onKeyDown=${(e) => taste(e, i)}>
-      <${Icon} name=${k.art === 'haushalt' ? 'home' : 'wallet'} size=${16} />${kontoName(k, i)}</button>`)}
-  </div>`;
+      <${Icon} name=${k.art === 'haushalt' ? 'home' : 'wallet'} size=${16} /><span>${kontoName(k, i)}</span></button>`)}
+  </div>
+  ${z.daten ? html`<button class="konto-plus" onClick=${() => oeffne('kontoNeu')} aria-label="Eigenes Konto anlegen" title="Eigenes Konto anlegen"><${Icon} name="plus" size=${20} /></button>` : null}</div>`;
 }
 
 function Toast({ t }) {
@@ -89,8 +96,10 @@ function Toast({ t }) {
   </div>`;
 }
 
+let selbst = false; // dieses Fenster hat das Update angestoßen
 /** Wartende neue Version aktivieren; die Seite lädt danach von selbst neu (controllerchange). */
 async function neueVersionAktivieren() {
+  selbst = true;
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
     if (reg && reg.waiting) { reg.waiting.postMessage('aktivieren'); return; }
@@ -131,6 +140,9 @@ function Overlay({ o, m }) {
     case 'kaufcheck': return blatt('Kauf-Check', html`<${KaufCheckBlatt} m=${m} />`);
     case 'geraet': return blatt('Gerät verbinden', html`<${GeraetBlatt} />`);
     case 'konto': return blatt('Weiteres Konto verbinden', html`<${VerbindenFormular} weiteres=${true} />`);
+    case 'kontoNeu': return blatt('Eigenes Konto anlegen', html`<${KontoNeu} />`);
+    case 'kontoEinstellen': return blatt('Konto einstellen', html`<${KontoEinstellenBlatt} m=${m} />`);
+    case 'sicherung': return blatt('Sichern und umziehen', html`<${SicherungBlatt} m=${m} />`);
     case 'installieren': return blatt('Als App installieren', html`<${InstallierenBlatt} />`);
     case 'hilfe': return blatt('Hilfe', html`<${HilfeBlatt} m=${m} />`, { breit: true });
     default: return null;
@@ -231,9 +243,15 @@ function starten() {
     if (location.hash === '#eintragen') { history.replaceState(null, '', '#start'); setze({ route: 'start' }); oeffne('eintragen'); return; }
     setze({ route: routeAusHash() });
   });
-  addEventListener('online', () => { setze({ online: true }); abarbeiten(); aktualisierenWennAlt(15000); });
+  addEventListener('online', () => { setze({ online: true }); abarbeiten(); aktualisierenWennAlt(0); });
   addEventListener('offline', () => setze({ online: false }));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aktualisierenWennAlt(60000); });
+  // Sobald die App nach vorn kommt, frische Zahlen holen: aus dem Hintergrund, aus dem Browser-Zwischenspeicher
+  // und am PC beim Klick zurück ins Fenster. Solange sie offen ist, alle zwei Minuten.
+  const sichtbar = () => document.visibilityState === 'visible';
+  document.addEventListener('visibilitychange', () => { if (sichtbar()) aktualisierenWennAlt(2000); });
+  addEventListener('pageshow', (e) => { if (e.persisted) aktualisierenWennAlt(2000); });
+  addEventListener('focus', () => { if (sichtbar()) aktualisierenWennAlt(10000); });
+  setInterval(() => { if (sichtbar() && zustand.online) aktualisierenWennAlt(115000); }, 120000);
   setInterval(() => { if (zustand.ausstehend.some((e) => e.zustand === 'wartet')) abarbeiten(); }, 30000);
   // Tastenkürzel am PC: N = neue Ausgabe
   addEventListener('keydown', (e) => {
@@ -251,18 +269,28 @@ function starten() {
     let neuLaden = false;
     const hatteSteuerung = !!navigator.serviceWorker.controller;
     // Nur nach einem Update neu laden, nicht beim allerersten Start
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (neuLaden || !hatteSteuerung) return; neuLaden = true; location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (neuLaden || !hatteSteuerung) return;
+      // Ein anderes Fenster hat aktualisiert, hier wird aber gerade etwas eingegeben: nicht wegwerfen, nur anbieten
+      if (!selbst && !ruhig()) { setze({ update: true }); return; }
+      neuLaden = true; location.reload();
+    });
+    // Neue Fassung direkt nach dem Öffnen gefunden und noch nichts angefasst: gleich übernehmen. Sonst nur anbieten.
+    let beruehrt = false;
+    for (const art of ['pointerdown', 'keydown']) addEventListener(art, () => { beruehrt = true; }, { capture: true, passive: true });
+    const ruhig = () => !zustand.overlay && !zustand.feiern.length && zustand.route !== 'import' && !!zustand.verbindung && !zustand.verbindung.demo
+      && !zustand.ausstehend.some((e) => e.zustand === 'sendet') && !document.querySelector('input:focus, textarea:focus, select:focus');
     navigator.serviceWorker.register('./sw.js').then((reg) => {
-      const melden = (w) => { if (w && navigator.serviceWorker.controller) setze({ update: true }); };
+      const melden = (w) => { if (!w || !navigator.serviceWorker.controller) return; setze({ update: true }); if (!beruehrt && ruhig()) neueVersionAktivieren(); };
       if (reg.waiting) melden(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') melden(w); });
       });
-      // Nach neuen Versionen sehen: stündlich und wenn die App wieder in den Vordergrund kommt
+      // Nach neuen Versionen sehen: stündlich und wenn die App wieder in den Vordergrund kommt (höchstens alle 5 Minuten)
       let zuletzt = Date.now();
-      const pruefen = () => { if (Date.now() - zuletzt > 30 * 60 * 1000) { zuletzt = Date.now(); reg.update().catch(() => {}); } };
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefen(); });
+      const pruefen = () => { if (Date.now() - zuletzt > 5 * 60 * 1000) { zuletzt = Date.now(); reg.update().catch(() => {}); } };
+      document.addEventListener('visibilitychange', () => { if (!sichtbar()) return; beruehrt = false; if (reg.waiting) melden(reg.waiting); else pruefen(); });
       setInterval(pruefen, 60 * 60 * 1000);
     }).catch(() => { /* ohne Offline-Modus weiter */ });
   }

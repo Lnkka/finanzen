@@ -1,7 +1,7 @@
 // Offline-Speicher der App. Die Version ändert sich bei jeder neuen Fassung (werkzeuge/version.mjs),
 // dann lädt der Browser alles neu und die App bietet „Neu laden“ an.
-const VERSION = 'fz-b0cc0fb3584b';
-const DATEIEN = ['./', './index.html', './app.css', './manifest.webmanifest', './js/api.js', './js/charts.js', './js/demo.js', './js/import.js', './js/lib.js', './js/logic.js', './js/main.js', './js/store.js', './js/ui.js', './js/views/budget.js', './js/views/einrichtung.js', './js/views/eintragen.js', './js/views/feier.js', './js/views/importieren.js', './js/views/kategorien.js', './js/views/mehr.js', './js/views/start.js', './js/views/teile.js', './js/views/ziele.js', './vendor/preact-htm.js', './vendor/qrcode.js', './icons/apple-touch-icon.png', './icons/budget.svg', './icons/favicon.svg', './icons/icon-192.png', './icons/logo.svg', './icons/maskable.svg', './icons/plus.svg'];
+const VERSION = 'fz-1e8beb6de936';
+const DATEIEN = ['./', './index.html', './app.css', './manifest.webmanifest', './js/api.js', './js/charts.js', './js/demo.js', './js/import.js', './js/lib.js', './js/logic.js', './js/lokal.js', './js/main.js', './js/store.js', './js/ui.js', './js/views/budget.js', './js/views/eigenes.js', './js/views/einrichtung.js', './js/views/eintragen.js', './js/views/feier.js', './js/views/importieren.js', './js/views/kategorien.js', './js/views/mehr.js', './js/views/start.js', './js/views/teile.js', './js/views/ziele.js', './vendor/preact-htm.js', './vendor/qrcode.js', './icons/apple-touch-icon.png', './icons/budget.svg', './icons/favicon.svg', './icons/icon-192.png', './icons/logo.svg', './icons/maskable.svg', './icons/plus.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(DATEIEN.map((u) => new Request(u, { cache: 'reload' })))));

@@ -184,7 +184,7 @@ export function kalender(tageSet, heute, wochen = 8) {
 }
 
 export const ABZEICHEN = [
-  { id: 'start', name: 'Startklar', text: 'App mit deiner Tabelle verbunden.', icon: 'link' },
+  { id: 'start', name: 'Startklar', text: 'Dein Konto ist in der App eingerichtet.', icon: 'link' },
   { id: 'eintrag1', name: 'Erster Eintrag', text: 'Die erste Ausgabe eingetragen.', icon: 'pen' },
   { id: 'serie3', name: 'Drangeblieben', text: '3 Tage am Stück gepflegt.', icon: 'flame' },
   { id: 'serie7', name: 'Eine Woche', text: '7 Tage am Stück gepflegt.', icon: 'flame' },
@@ -266,7 +266,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const S = einst.stichtag || 23;
   // Konto: Name, Art (privat oder haushalt) und die Einnahme, mit der ein neuer Monat beginnt
   const kontoRoh = einst.konto || {};
-  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoRoh.art === 'haushalt' ? 'haushalt' : 'privat' };
+  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoRoh.art === 'haushalt' ? 'haushalt' : 'privat', ...(kontoRoh.lokal === true ? { lokal: true, sicherung: kontoRoh.sicherung || '' } : {}) };
   const hatUrlaub = konto.art !== 'haushalt';
   const startKat = typeof kontoRoh.startEinnahme === 'string' ? kontoRoh.startEinnahme : START_EINNAHME;
   const vorabRoh = kontoRoh.vorab;
@@ -306,7 +306,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
 
   // Alltagsbudget: alles, was man unterwegs einträgt (Kategorien im Eingabeformular), ohne Töpfe
   const eingabeNamen = new Set((d.eingabe || []).filter((e) => e.typ !== 'Einnahme').map((e) => e.kategorie));
-  const alltagKats = kategorien.filter((k) => eingabeNamen.has(k.kategorie) && k.topf !== 'Ja' && k.typ !== 'Einnahme');
+  const alltagKats = kategorien.filter((k) => eingabeNamen.has(k.kategorie) && k.topf !== 'Ja' && k.typ !== 'Einnahme' && k.typ !== 'Sparen');
   const alltagBudget = alltagKats.reduce((s, k) => s + k.plan_budget, 0);
   const alltagIst = alltagKats.reduce((s, k) => s + k.ist, 0);
   const alltagRest = Math.round((alltagBudget - alltagIst) * 100) / 100;
@@ -352,7 +352,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const urlaubOffen = planAktiv && hatUrlaub ? Math.max(0, Math.round((urlaubFest - w('urlaub_ist')) * 100) / 100) : 0;
   const katHaushalt = hatUrlaub && planAktiv ? kategorien.find((k) => k.kategorie === 'Haushalt' && k.typ === 'Muss') : null;
   const haushaltOffen = katHaushalt ? Math.max(0, katHaushalt.rest) : 0;
-  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde, vorabEingang, urlaubOffen, haushaltOffen, hatUrlaub });
+  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde: planAktiv ? monatEnde : null, vorabEingang, urlaubOffen, haushaltOffen, hatUrlaub });
   const abschluss = abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand });
 
   // Urlaubskasse und Prognose
@@ -566,7 +566,9 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
   const kz = d.kz || {};
   const out = [];
   // Überzogene Kategorien: eigene Darstellung mit einer Zeile je Kategorie, die größte Überschreitung zuerst
-  const ueber = planAktiv ? ueberzogen(kategorien) : null;
+  // Ganz ohne Budgets (neues Konto) wäre jede Ausgabe „ungeplant“: dann keine Warnung
+  const hatBudgets = kategorien.some((k) => ['Muss', 'Wichtig', 'Wunsch'].includes(k.typ) && k.plan_budget > 0);
+  const ueber = planAktiv && hatBudgets ? ueberzogen(kategorien) : null;
   if (ueber) out.push({ art: 'ueber', ton: 'bad', ...ueber, frei });
   else if (planAktiv && frei < 0) out.push({ ton: 'bad', text: `Du liegst ${eur(-frei)} über dem Plan. Bis zum Geldeingang nur noch das Nötigste.`, ziel: 'budget' });
   const unbekannt = (d.unbekannt || []).length;
@@ -584,7 +586,11 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
     out.push({ ton: 'warn', text: `Dein Eintrag „${b.zweck || b.kategorie}“ (${eur(Math.abs(b.betrag))}, ${datumKurz(b.datum)}) steht nicht im Kontoauszug. War der Betrag anders, zählt er jetzt doppelt: dann hier löschen.`, buchung: b.id });
   }
   offene -= ohneBank.length;
-  if (offene > 0) out.push({ ton: 'info', text: `${offene === 1 ? 'Ein eigener Eintrag wartet' : offene + ' eigene Einträge warten'} auf die Bankbuchung. Der nächste Import führt sie zusammen.`, ziel: 'buchungen' });
+  const kontoAng = (d.einstellungen && d.einstellungen.konto) || {};
+  if (kontoAng.lokal && buchungen.length >= 10 && (!kontoAng.sicherung || tageZwischen(kontoAng.sicherung, heute) > 30)) {
+    out.push({ ton: 'info', text: `Dieses Konto liegt nur auf diesem Gerät. ${kontoAng.sicherung ? `Letzte Sicherung: ${datum(kontoAng.sicherung)}.` : 'Es gibt noch keine Sicherung.'} Jetzt sichern?`, blatt: 'sicherung' });
+  }
+  if (offene > 0 && (letzteBank || !kontoAng.lokal)) out.push({ ton: 'info', text: `${offene === 1 ? 'Ein eigener Eintrag wartet' : offene + ' eigene Einträge warten'} auf die Bankbuchung. Der nächste Import führt sie zusammen.`, ziel: 'buchungen' });
   return out;
 }
 

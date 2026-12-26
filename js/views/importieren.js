@@ -12,11 +12,13 @@ function KontostandFeld({ m, vorgabe = null }) {
   const [laeuft, setLaeuft] = useState(false);
   const wert = text.trim() ? zahlAusEingabe(text) : null;
   const falsch = text.trim() !== '' && wert === null;
-  const speichern = async (e) => {
+  // Konto nur auf diesem Gerät: Eine Differenz lässt sich übernehmen, wenn man die fehlende Buchung nicht findet
+  const abweichend = m.konto.lokal && !!m.abgleichText && !m.abgleichText.startsWith('stimmt');
+  const speichern = async (e, uebernehmen = false) => {
     e.preventDefault();
     if (wert === null || laeuft) return;
     setLaeuft(true);
-    try { await kontostandAbgleichen(wert); setText(''); } catch (x) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
+    try { await kontostandAbgleichen(wert, uebernehmen); setText(''); } catch (x) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
   };
   return html`<section class="karte kontostand-karte">
     <h2 class="karten-titel">Nur den Kontostand abgleichen</h2>
@@ -25,6 +27,7 @@ function KontostandFeld({ m, vorgabe = null }) {
       <input class="eingabe" inputmode="decimal" placeholder="z. B. 412,35" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Kontostand laut Bank-App" aria-invalid=${falsch} />
       <button class="btn" type="submit" disabled=${wert === null || laeuft}>${laeuft ? 'Prüfe …' : 'Abgleichen'}</button>
     </form>
+    ${abweichend ? html`<button class="text-knopf" disabled=${wert === null || laeuft} onClick=${(e) => speichern(e, true)}>Fehlende Buchung nicht zu finden? Diesen Stand übernehmen<${Icon} name="chevron" size=${16} /></button>` : null}
     ${falsch ? html`<p class="feld-fehler" role="alert">Bitte eine Zahl eingeben, z. B. 412,35 oder -20,00.</p>` : null}
   </section>`;
 }
@@ -118,7 +121,7 @@ export function Import({ m }) {
             disabled=${schritt === 'lesen'} onChange=${(e) => { datei(e.target.files[0]); e.target.value = ''; }} />
           <span class="ablage-icon">${schritt === 'lesen' ? html`<span class="lader gross" aria-hidden="true"></span>` : html`<${Icon} name="upload" size=${30} />`}</span>
           <b>${schritt === 'lesen' ? 'Lese den Kontoauszug …' : 'CSV-Datei auswählen'}</b>
-          <span class="leise-text">${schritt === 'lesen' ? 'Vergleiche mit den Buchungen in deiner Tabelle.' : 'oder hierher ziehen'}</span>
+          <span class="leise-text">${schritt === 'lesen' ? 'Vergleiche mit den vorhandenen Buchungen.' : 'oder hierher ziehen'}</span>
         </label>
         ${fehler ? html`<p class="feld-fehler" role="alert">${fehler}</p>` : null}
         ${nochmal && schritt === 'start' ? html`<button class="btn primaer breit import-nochmal" onClick=${() => datei(nochmal)}><${Icon} name="refresh" size=${18} />Nochmal versuchen mit „${nochmal.name}“</button>` : null}
@@ -141,7 +144,7 @@ export function Import({ m }) {
         <div class="kennzahl"><span>Schon da</span><b>${p.doppelt}</b><small>werden übersprungen</small></div>
         <div class="kennzahl"><span>Verbunden</span><b>${p.zusammen.length}</b><small>mit deinen Einträgen</small></div>
       </div>
-      ${!p.neu.length ? html`<section class="karte"><${Leer} icon="check" titel="Nichts Neues" text=${`Alle ${p.doppelt} Buchungen aus der Datei sind schon in deiner Tabelle.`}>
+      ${!p.neu.length ? html`<section class="karte"><${Leer} icon="check" titel="Nichts Neues" text=${`Alle ${p.doppelt} Buchungen aus der Datei sind schon da.`}>
           <button class="btn" onClick=${neuStart}>Andere Datei</button></${Leer}></section>
         <${KontostandFeld} m=${m} vorgabe=${p.kontostand} />` : html`
         ${gruppen.length ? html`<section class="karte">

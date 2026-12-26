@@ -39,7 +39,7 @@ export function BuchungZeile({ b, m, kompakt }) {
       </span>
       <span class="buchung-rechts">
         <span class=${'buchung-betrag' + (b.betrag > 0 ? ' pos' : '')}>${eur(b.betrag)}</span>
-        ${STATUS_TEXT[b.status] ? html`<${Pill} ton=${STATUS_TON[b.status]} klein>${STATUS_TEXT[b.status]}</${Pill}>` : b.kategorie === 'Unbekannt' ? html`<${Pill} ton="warn" klein>zuordnen</${Pill}>` : null}
+        ${STATUS_TEXT[b.status] && !(b.status === 'offen' && m.konto.lokal && !m.letzteBank) ? html`<${Pill} ton=${STATUS_TON[b.status]} klein>${STATUS_TEXT[b.status]}</${Pill}>` : b.kategorie === 'Unbekannt' ? html`<${Pill} ton="warn" klein>zuordnen</${Pill}>` : null}
       </span>
     </button>
   </li>`;

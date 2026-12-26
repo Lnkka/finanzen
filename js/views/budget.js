@@ -4,7 +4,7 @@ import { oeffne } from '../store.js';
 import { katAenderbar } from './kategorien.js';
 import { Icon, Balken, Pill } from '../ui.js';
 import { Stapel } from '../charts.js';
-import { eur, eur0, prozent, monatLang } from '../logic.js';
+import { eur, eur0, prozent, monatLang, datumKurz, plusTage } from '../logic.js';
 import { Seitenkopf, monatsZeitraum, PRIO_KLASSE } from './teile.js';
 
 const STATUS_TEXT = { 'drüber': 'drüber', ungeplant: 'ungeplant', knapp: 'knapp', erreicht: 'ausgeschöpft', 'im Rahmen': 'im Rahmen', Topf: 'Topf', 'überwiesen': 'überwiesen', 'noch offen': 'noch offen', zuordnen: 'zuordnen' };
@@ -15,7 +15,7 @@ export function Budget({ m }) {
     <div class="kennzahlen">
       <div class="kennzahl"><span>Einnahmen</span><b>${eur0(m.einnahmen)}</b><small>geplant ${eur0(m.einnahmenPlan)}</small></div>
       <div class="kennzahl"><span>Ausgaben</span><b>${eur0(m.ausgaben)}</b><small>bisher im Monat</small></div>
-      <div class="kennzahl"><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : 'pos'}>${eur0(m.frei)}</b><small>${m.frei < 0 ? 'über dem Plan' : 'nicht verplant'}</small></div>
+      ${!m.planAktiv ? html`<div class="kennzahl"><span>Plan startet</span><b>${datumKurz(plusTage(m.monatEnde, 1))}</b><small>mit dem neuen Monat</small></div>` : html`<div class="kennzahl"><span>Puffer im Plan</span><b class=${m.frei < 0 ? 'neg' : 'pos'}>${eur0(m.frei)}</b><small>${m.frei < 0 ? 'über dem Plan' : 'nicht verplant'}</small></div>`}
     </div>
     <${Rechnung} m=${m} />
     <section class="karte">

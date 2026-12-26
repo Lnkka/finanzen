@@ -1,6 +1,6 @@
 // Mehr: Buchungen, Verlauf, Import, Kauf-Check, Geräte, Design, Hilfe.
 import { html, useState, useMemo, useEffect } from '../lib.js';
-import { zustand, navigiere, oeffne, designSetzen, trennen, laden, toast } from '../store.js';
+import { zustand, navigiere, oeffne, designSetzen, trennen, laden, toast, istLokal } from '../store.js';
 import { Icon, Leer, Pill } from '../ui.js';
 import { VerlaufChart } from '../charts.js';
 import { eur, eur0, datum, bmName, bmZeitraum, PUNKTE_INFO } from '../logic.js';
@@ -22,6 +22,7 @@ function Eintrag({ icon, titel, text, onClick, href, extra }) {
 export function Mehr({ m }) {
   const z = zustand;
   const demo = z.verbindung && z.verbindung.demo;
+  const lokal = istLokal();
   const installiert = typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
   return html`<div class="seite mehr">
     <${Seitenkopf} titel="Mehr" />
@@ -48,7 +49,10 @@ export function Mehr({ m }) {
       <section class="karte menue">
         <h2 class="karten-titel">App</h2>
         <ul>
-          ${!demo ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text="Handy oder PC per QR-Code dazunehmen" onClick=${() => oeffne('geraet')} />` : null}
+          ${lokal ? html`<${Eintrag} icon="settings" titel="Konto einstellen" text="Name, Monatsbeginn, Sparbetrag" onClick=${() => oeffne('kontoEinstellen')} />
+          <${Eintrag} icon="install" titel="Sichern und umziehen" text=${m.konto.sicherung ? `Letzte Sicherung: ${datum(m.konto.sicherung)}` : 'Noch keine Sicherung'} onClick=${() => oeffne('sicherung')} />` : null}
+          ${!demo ? html`<${Eintrag} icon="wallet" titel="Eigenes Konto anlegen" text="Nur auf diesem Gerät, für niemanden sonst sichtbar" onClick=${() => oeffne('kontoNeu')} />` : null}
+          ${!demo && !lokal ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text="Handy oder PC per QR-Code dazunehmen" onClick=${() => oeffne('geraet')} />` : null}
           ${!demo ? html`<${Eintrag} icon="plus" titel="Weiteres Konto verbinden" text="Zum Beispiel das Haushaltskonto, als eigener Reiter" onClick=${() => oeffne('konto')} />` : null}
           ${!installiert ? html`<${Eintrag} icon="install" titel="Als App installieren" text="Eigenes Symbol, startet ohne Browserleiste" onClick=${() => oeffne('installieren')} />` : null}
           <${Eintrag} icon="refresh" titel="Jetzt aktualisieren" text=${m.stand ? `Stand: ${datum(m.stand.slice(0, 10))}, ${m.stand.slice(11, 16)} Uhr` : ''} onClick=${() => laden()} />
@@ -79,6 +83,13 @@ function Verbindung({ demo }) {
       <button class="btn primaer breit" onClick=${trennen}><${Icon} name="link" size=${18} />Mit meiner Tabelle verbinden</button>`;
   }
   const mehrere = zustand.konten.length > 1;
+  if (istLokal()) {
+    const eigen = (zustand.konten.find((k) => k.id === zustand.konto) || {}).name;
+    return html`<p class="leise-text"><b>${eigen}</b> liegt nur auf diesem Gerät. Es gibt keine Kopie im Internet.</p>
+      ${frage ? html`<div class="frage-zeile" role="alert"><span>„${eigen}“ mit allen Buchungen endgültig löschen? Ohne Sicherung lässt sich das nicht rückgängig machen.${mehrere ? ' Die anderen Konten bleiben.' : ''}</span>
+          <button class="btn gefahr" onClick=${trennen}>Löschen</button><button class="btn" onClick=${() => oeffne('sicherung')}>Erst sichern</button><button class="btn leise" onClick=${() => setFrage(false)}>Nein</button></div>`
+        : html`<button class="btn leise breit gefahr-text" onClick=${() => setFrage(true)}><${Icon} name="trash" size=${18} />„${eigen}“ löschen</button>`}`;
+  }
   const name = kontoName(zustand.konten.find((k) => k.id === zustand.konto), zustand.konten.findIndex((k) => k.id === zustand.konto));
   return html`<p class="leise-text">${mehrere ? html`Dieses Gerät ist mit ${zustand.konten.length} Konten verbunden. Vorn ist gerade <b>${name}</b>.` : 'Dieses Gerät ist mit deiner Google-Tabelle verbunden.'} Die Daten liegen nur in der Tabelle und als Zwischenspeicher auf diesem Gerät.</p>
     ${frage ? html`<div class="frage-zeile" role="alert"><span>${mehrere ? `„${name}“ auf diesem Gerät trennen? Die anderen Konten bleiben.` : 'Wirklich trennen? Danach musst du das Gerät neu verbinden.'}${zustand.ausstehend.length
@@ -239,9 +250,9 @@ export function HilfeBlatt({ m }) {
       <table class="punkte-tabelle"><tbody>${PUNKTE_INFO.map(([t, p]) => html`<tr><td>${t}</td><td>+${p}</td></tr>`)}</tbody></table>
       <p>Die Pflege-Serie zählt Tage am Stück, an denen du etwas eingetragen, abgehakt, importiert oder zugeordnet hast.</p></details>
     <details><summary>Wo liegen meine Daten?</summary>
-      <p>Nur in deiner Google-Tabelle. Die App speichert auf dem Gerät eine Kopie, damit sie schnell startet und offline funktioniert. Andere Server sind nicht beteiligt.</p></details>
-    <details><summary>Ein Gerät ist verloren gegangen</summary>
-      <p>Im Server-Skript (Apps Script) oben die Funktion <b>alleGeraeteTrennen</b> auswählen und <b>Ausführen</b>. Danach verbindest du deine Geräte neu.</p></details>
+      <p>${m.konto.lokal ? 'Dieses Konto liegt nur auf diesem Gerät, es gibt keine Google-Tabelle dazu. Sichere es ab und zu als Datei.' : 'Nur in deiner Google-Tabelle.'}${m.konto.lokal ? '' : ' Die App speichert auf dem Gerät eine Kopie, damit sie schnell startet und offline funktioniert.'} Andere Server sind nicht beteiligt.</p></details>
+    ${m.konto.lokal ? null : html`<details><summary>Ein Gerät ist verloren gegangen</summary>
+      <p>Im Server-Skript (Apps Script) oben die Funktion <b>alleGeraeteTrennen</b> auswählen und <b>Ausführen</b>. Danach verbindest du deine Geräte neu.</p></details>`}
   </div>`;
 }
 
