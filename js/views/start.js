@@ -24,7 +24,7 @@ export function Start({ m }) {
     </header>
     <div class="start-raster">
       <div class="start-haupt">
-        <${Held} m=${m} />
+        ${m.hatUrlaub && m.planAktiv ? html`<${HeldBudget} m=${m} />` : html`<${Held} m=${m} />`}
         <${Mission} m=${m} />
         ${m.hatUrlaub && m.planAktiv ? html`<${UntermStrich} m=${m} />` : null}
         ${m.abschluss ? html`<${AbschlussKarte} m=${m} key=${m.abschluss.monat} />` : null}
@@ -37,6 +37,35 @@ export function Start({ m }) {
       </div>
     </div>
   </div>`;
+}
+
+// Eigenes Konto: Was ist unterm Strich jetzt noch da, und wie viel ist es im ganzen Monat?
+function HeldBudget({ m }) {
+  const b = m.budget;
+  const vorbei = m.alltag.monatVorbei;
+  const minus = b.jetzt < 0;
+  return html`<section class="held" aria-labelledby="held-titel">
+    <div class="held-glanz" aria-hidden="true"></div>
+    <p class="held-label" id="held-titel">Unterm Strich jetzt noch da</p>
+    <p class=${'held-zahl' + (minus ? ' neg' : '')}><${Zahl} wert=${b.jetzt} format=${eur0} /></p>
+    <p class="held-sub">von <b class="held-monat">${eur0(b.monat)}</b> im Monat · ${m.tageRest === 1 ? 'letzter Tag' : `noch ${m.tageRest} Tage`} bis ${datumKurz(m.monatEnde)}${minus ? html`<br />Das Budget ist überzogen, jetzt nur noch das Nötigste.` : null}</p>
+    <${BankAlt} m=${m} />
+    <div class="held-tempo">
+      <div class="tempo-zeile"><span>Monat vorbei</span><${Balken} anteil=${vorbei} ton="hell" /><b>${Math.round(vorbei * 100)} %</b></div>
+      <div class="tempo-zeile"><span>Budget verbraucht</span><${Balken} anteil=${b.anteil} ton=${b.anteil > vorbei + 0.08 ? 'warn-hell' : 'hell'} /><b>${Math.round(b.anteil * 100)} %</b></div>
+    </div>
+    <button class="held-hinweis held-rechnung" onClick=${() => navigiere('budget')}>So wird gerechnet<${Icon} name="chevron" size=${15} /></button>
+    <div class="held-fuss">
+      <div><span>Kontostand</span><b><${Zahl} wert=${m.kontostand} format=${eur} /></b></div>
+      <div><span>Heute drin fürs Alltägliche</span><b><${Zahl} wert=${Math.max(0, m.alltag.proTag)} format=${eur0} /></b></div>
+    </div>
+  </section>`;
+}
+
+function BankAlt({ m }) {
+  if (!m.letzteBank || tageZwischen(m.letzteBank, m.heute) <= 10) return null;
+  return html`<button class="held-hinweis" onClick=${() => navigiere('import')}>
+    <${Icon} name="info" size=${15} />Bankdaten nur bis ${datumKurz(m.letzteBank)} · Kontoauszug importieren</button>`;
 }
 
 function Held({ m }) {
@@ -52,8 +81,7 @@ function Held({ m }) {
       ? html`Alltagsbudget um <b>${eur0(-a.rest)}</b> überzogen. Bis ${datumKurz(m.monatEnde)} nur noch das Nötigste.`
       : vorEinplan ? html`Noch ${m.tageRest} Tage bis ${datumKurz(m.monatEnde)}`
         : html`Fürs Alltägliche noch <b>${eur0(a.rest)}</b> bis ${datumKurz(m.monatEnde)} · ${m.tageRest} ${m.tageRest === 1 ? 'Tag' : 'Tage'}`}</p>
-    ${m.letzteBank && tageZwischen(m.letzteBank, m.heute) > 10 ? html`<button class="held-hinweis" onClick=${() => navigiere('import')}>
-      <${Icon} name="info" size=${15} />Bankdaten nur bis ${datumKurz(m.letzteBank)} · Kontoauszug importieren</button>` : null}
+    <${BankAlt} m=${m} />
     ${vorEinplan ? null : html`<div class="held-tempo">
       <div class="tempo-zeile"><span>Monat vorbei</span><${Balken} anteil=${a.monatVorbei} ton="hell" /><b>${Math.round(a.monatVorbei * 100)} %</b></div>
       <div class="tempo-zeile"><span>Budget verbraucht</span><${Balken} anteil=${a.verbraucht} ton=${zuSchnell ? 'warn-hell' : 'hell'} /><b>${Math.round(a.verbraucht * 100)} %</b></div>
@@ -176,38 +204,17 @@ function Ueberzogen({ h, m }) {
   </div>`;
 }
 
-// Budget im Monat, was davon jetzt noch da ist, was am Monatsende übrig bleibt und wie es die letzten Monate war
+// Was am Monatsende zum Sparen übrig bleibt, wenn das Budget hält, und wie es die letzten Monate war
 function UntermStrich({ m }) {
   const s = m.strich;
   const knapp = s.gesamt < s.urlaub;
-  const b = m.budget;
-  const vorbei = m.alltag.monatVorbei;
   const max = Math.max(1, ...s.monate.map((x) => Math.abs(x.wert)));
   return html`<section class=${'karte unterm-strich' + (knapp ? ' knapp' : '')} aria-labelledby="strich-titel">
     <div class="karten-kopf zwischen">
-      <h2 class="karten-titel" id="strich-titel">Unterm Strich</h2>
+      <h2 class="karten-titel" id="strich-titel">Am Monatsende</h2>
       <span class="leise-text">Monat bis ${datumKurz(m.monatEnde)}</span>
     </div>
-    <div class="budget-paar">
-      <div><span>Budget im Monat</span><b>${eur0(b.monat)}</b></div>
-      <div class=${'jetzt' + (b.jetzt < 0 ? ' minus' : '')}><span>Jetzt noch da</span><b>${eur0(b.jetzt)}</b></div>
-    </div>
-    <${Balken} anteil=${b.anteil} ton=${b.jetzt < 0 ? 'bad' : b.anteil > vorbei + 0.08 ? 'warn' : 'brand'} markierung=${vorbei} hoehe=${10} />
-    <p class="budget-stand">${b.jetzt < 0 ? html`Das Budget ist um <b>${eur0(-b.jetzt)}</b> überzogen.`
-      : html`<b>${Math.round(b.anteil * 100)} %</b> ausgegeben, <b>${Math.round(vorbei * 100)} %</b> des Monats sind vorbei (Strich).`}</p>
-    <details class="budget-rechnung">
-      <summary>So wird gerechnet<${Icon} name="chevron" size=${16} /></summary>
-      <dl class="strich-rechnung">
-        <div><dt>Einkommen</dt><dd>${eur(b.einkommen)}<small>${s.einnahmen >= b.einkommen - 0.5 ? 'alles da' : `${eur(s.einnahmen)} schon da`}</small></dd></div>
-        <div><dt>Feste Kosten</dt><dd>− ${eur(b.fest)}<small>zählen voll, auch wenn sie erst noch abgebucht werden</small></dd></div>
-        ${b.ruecklagen > 0 ? html`<div><dt>Rücklagen für Töpfe</dt><dd>− ${eur(b.ruecklagen)}</dd></div>` : null}
-        ${b.urlaub > 0 ? html`<div><dt>Urlaubskasse</dt><dd>− ${eur(b.urlaub)}</dd></div>` : null}
-        <div class="summe"><dt>Budget im Monat</dt><dd>${eur(b.monat)}</dd></div>
-        <div><dt>Davon ausgegeben</dt><dd>− ${eur(b.ausgegeben)}</dd></div>
-        <div class="summe"><dt>Jetzt noch da</dt><dd>${eur(b.jetzt)}</dd></div>
-      </dl>
-    </details>
-    <p class="strich-zahl"><b>${eur0(Math.abs(s.gesamt))}</b> <span>${s.gesamt < 0 ? 'fehlen am Monatsende, auch wenn du ab jetzt im Budget bleibst' : 'bleiben am Monatsende, wenn du im Budget bleibst'}</span></p>
+    <p class="strich-zahl"><b>${eur0(Math.abs(s.gesamt))}</b> <span>${s.gesamt < 0 ? 'fehlen, auch wenn du ab jetzt im Budget bleibst' : 'bleiben zum Sparen, wenn du im Budget bleibst'}</span></p>
     <div class="strich-aufteilung">
       ${s.urlaub > 0 && s.gesamt > 0 ? html`<span class="strich-teil urlaub"><${Icon} name="sun" size=${15} />${eur0(Math.min(s.urlaub, Math.max(0, s.gesamt)))} Urlaubskasse</span>` : null}
       <span class=${'strich-teil' + (s.rest < 0 ? ' minus' : '')}>${s.rest < 0 ? `${eur0(-s.rest)} über dem Plan` : `${eur0(s.rest)} Puffer`}</span>

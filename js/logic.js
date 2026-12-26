@@ -385,11 +385,11 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
 }
 
 /**
- * Rechnung „Was bleibt übrig?“ nach Plan: Einkommen minus feste Kosten minus Grundbedarf = frei verfügbar,
- * und wofür das frei Verfügbare verplant ist.
+ * Rechnung „Was bleibt übrig?“ nach Plan: Einkommen minus feste Kosten, Rücklagen und Urlaubskasse = Budget im Monat
+ * (dieselbe Zahl wie in monatsBudget, nur ohne Abweichungen vom Plan), und wofür das Budget gedacht ist.
  * Feste Kosten: Muss-Kategorien, die man nicht unterwegs einträgt (Überweisungen, Lastschriften, Raten).
- * Grundbedarf: Muss-Kategorien aus dem Eintragen-Formular (z. B. Lebensmittel, Drogerie).
- * Dazu, wie viel mehr frei wird, wenn die Raten mit Enddatum auslaufen.
+ * Rücklagen: Monatsbetrag der übrigen Töpfe. Grundbedarf: Muss-Kategorien aus dem Eintragen-Formular (z. B. Lebensmittel).
+ * Dazu, wie viel frei wird, wenn die Raten mit Enddatum auslaufen.
  */
 export function kalkulation({ kategorien, eingabe, katListe, einnahmenPlan, raten, heute, planAktiv = true }) {
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -399,25 +399,24 @@ export function kalkulation({ kategorien, eingabe, katListe, einnahmenPlan, rate
     .sort((a, b) => b.betrag - a.betrag);
   const block = (liste) => { const l = posten(liste); return { liste: l, summe: r2(l.reduce((s, x) => s + x.betrag, 0)) }; };
   const kats = kategorien || [];
-  const muss = kats.filter((k) => k.typ === 'Muss');
-  const fest = block(muss.filter((k) => !imFormular.has(k.kategorie)));
-  const grund = block(muss.filter((k) => imFormular.has(k.kategorie)));
-  const wichtig = block(kats.filter((k) => k.typ === 'Wichtig'));
-  const wunsch = block(kats.filter((k) => k.typ === 'Wunsch'));
+  const istFest = (k) => k.typ === 'Muss' && !imFormular.has(k.kategorie);
+  const offen = (typ) => block(kats.filter((k) => k.typ === typ && !istFest(k) && k.topf !== 'Ja'));
+  const fest = block(kats.filter(istFest));
+  const ruecklagen = block(kats.filter((k) => ['Muss', 'Wichtig', 'Wunsch'].includes(k.typ) && !istFest(k) && k.topf === 'Ja'));
   const sparen = block(kats.filter((k) => k.typ === 'Sparen'));
+  const grund = offen('Muss'), wichtig = offen('Wichtig'), wunsch = offen('Wunsch');
   const quellen = (katListe || []).filter((k) => k && k.typ === 'Einnahme' && zahlOder0(k.budget) > 0).map((k) => ({ name: k.name, betrag: r2(zahlOder0(k.budget)) }));
   const einkommen = r2(zahlOder0(einnahmenPlan) || quellen.reduce((s, x) => s + x.betrag, 0));
-  const nachFest = r2(einkommen - fest.summe);
-  const frei = r2(nachFest - grund.summe);
-  const puffer = r2(frei - wichtig.summe - wunsch.summe - sparen.summe);
-  // Raten mit Enddatum, die noch laufen und im Plan stehen: der Reihe nach, was danach frei ist
+  const monat = r2(einkommen - fest.summe - ruecklagen.summe - sparen.summe);
+  const puffer = r2(monat - grund.summe - wichtig.summe - wunsch.summe);
+  // Raten mit Enddatum, die noch laufen und im Plan stehen: der Reihe nach, wie viel bis dahin zusammen frei wird
   const laufend = new Set(fest.liste.map((x) => x.name));
-  let summe = frei;
+  let summe = 0;
   const ausblick = (raten || []).filter((r) => r && r.ende && r.ende >= (heute || '') && zahlOder0(r.betrag) > 0)
     .filter((r) => [...laufend].some((n) => n.toLowerCase().startsWith(String(r.rate || '').toLowerCase())))
     .sort((a, b) => (a.ende < b.ende ? -1 : a.ende > b.ende ? 1 : 0))
-    .map((r) => { summe = r2(summe + zahlOder0(r.betrag)); return { name: r.rate, ende: r.ende, betrag: r2(zahlOder0(r.betrag)), freiDanach: summe }; });
-  return { einkommen, quellen, fest, nachFest, grund, frei, wichtig, wunsch, sparen, puffer, ausblick };
+    .map((r) => { summe = r2(summe + zahlOder0(r.betrag)); return { name: r.rate, ende: r.ende, betrag: r2(zahlOder0(r.betrag)), zusammen: summe }; });
+  return { einkommen, quellen, fest, ruecklagen, sparen, monat, grund, wichtig, wunsch, puffer, ausblick };
 }
 
 /**

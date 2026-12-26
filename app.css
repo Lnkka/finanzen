@@ -326,6 +326,7 @@ svg [class*="f-"] { fill: var(--f); }
 .held-fuss b { font-size: 17px; font-weight: 750; }
 .held .neg { color: #fecaca; }
 .held-hinweis { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff; font-size: 13px; font-weight: 650; text-align: left; }
+.held-rechnung { min-height: 36px; margin-top: 12px; }
 .held-hinweis:hover { background: rgba(255, 255, 255, .24); }
 .blatt-fuss .wirkung { margin-bottom: 10px; box-shadow: 0 -6px 16px -10px rgba(15, 35, 48, .25); }
 
@@ -385,6 +386,7 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .rechnung-frei { border-top: 2px solid var(--text); font-size: 17px; font-weight: 800; }
 .rechnung-frei b { font-size: 22px; color: var(--good); }
 .rechnung-frei b.neg { color: var(--bad); }
+.rechnung-liste .rechnung-frei:not(.rechnung-jetzt):not(:last-child) b { color: var(--text); }
 .rechnung-unter { margin: 16px 0 0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
 .rechnung-ausblick ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .rechnung-ausblick li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linie); }
@@ -397,23 +399,8 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .blatt:has(.kat-raus .frage-zeile) .blatt-fuss { display: none; }
 
 /* Unterm Strich */
-.budget-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; }
-.budget-paar > div { padding: 11px 13px; border-radius: 14px; background: var(--karte-2); min-width: 0; }
-.budget-paar span { display: block; font-size: 13px; font-weight: 650; color: var(--text-2); }
-.budget-paar b { display: block; font-size: 27px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.budget-paar .jetzt { background: var(--brand-hell); }
-.budget-paar .jetzt b, .budget-paar .jetzt span { color: var(--brand-text); }
-.budget-paar .jetzt.minus { background: var(--bad-hell); }
-.budget-paar .jetzt.minus b, .budget-paar .jetzt.minus span { color: var(--bad); }
-.budget-stand { margin: 7px 0 0; font-size: 13.5px; color: var(--text-2); }
-.budget-rechnung summary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; cursor: pointer; list-style: none; color: var(--brand-text); font-size: 14px; font-weight: 700; }
-.budget-rechnung summary::-webkit-details-marker { display: none; }
-.budget-rechnung summary .ic { transition: transform .2s; transform: rotate(90deg); }
-.budget-rechnung[open] summary .ic { transform: rotate(-90deg); }
-.budget-rechnung .summe { border-top: 2px solid var(--text); }
-.budget-rechnung .summe dt, .budget-rechnung .summe dd { font-weight: 800; }
-.strich-zahl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 10px; padding-top: 14px; border-top: 1px solid var(--linie); }
-.strich-zahl b { font-size: 27px; font-weight: 800; letter-spacing: -.02em; color: var(--good); font-variant-numeric: tabular-nums; }
+.strich-zahl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 10px; }
+.strich-zahl b { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--good); font-variant-numeric: tabular-nums; }
 .unterm-strich.knapp .strich-zahl b { color: var(--warn); }
 .strich-zahl span { color: var(--text-2); font-size: 14.5px; }
 .strich-aufteilung { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -421,11 +408,6 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .strich-teil.urlaub { background: var(--sun-hell); color: var(--sun-text); }
 .strich-teil.minus { background: var(--bad-hell); color: var(--bad); }
 .hinweis-klein.warn { color: var(--warn); margin-top: 0; margin-bottom: 10px; }
-.strich-rechnung { margin: 0; display: grid; gap: 2px; }
-.strich-rechnung div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--linie); }
-.strich-rechnung dt { font-weight: 600; flex: none; }
-.strich-rechnung dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.strich-rechnung dd small { display: block; font-weight: 500; font-size: 12.5px; color: var(--text-3); }
 .strich-verlauf { border-top: 1px solid var(--linie); padding-top: 10px; margin-top: 4px; }
 .strich-verlauf-titel { margin: 0 0 8px; font-size: 13.5px; color: var(--text-2); }
 .strich-verlauf-titel .pos { color: var(--good); } .strich-verlauf-titel .neg { color: var(--bad); }

@@ -100,16 +100,19 @@ test('Verbinden über die Adresse', async () => {
   assert.equal(await page.locator('#start-huelle').count(), 0);
   // Unterm Strich: Prognose mit Aufteilung und Vergleich der letzten Monate
   await page.waitForSelector('.unterm-strich');
-  assert.match(await page.textContent('.unterm-strich .strich-zahl'), /bleiben am Monatsende/);
+  assert.match(await page.textContent('.unterm-strich .strich-zahl'), /bleiben zum Sparen/);
   // Budget im Monat und was davon jetzt noch da ist
-  assert.match(await page.textContent('.unterm-strich .budget-paar'), /Budget im Monat\s*[\d.]+\s€\s*Jetzt noch da\s*-?[\d.]+\s€/);
-  await page.click('.unterm-strich .budget-rechnung summary');
-  assert.match(await page.textContent('.unterm-strich .budget-rechnung dl'), /Einkommen.*Feste Kosten.*Urlaubskasse.*Jetzt noch da/s);
+  assert.match(await page.textContent('.held'), /Unterm Strich jetzt noch da/);
+  const ganz = (x) => Number(x.replace(/[^\d,-]/g, '').replace(',', '.'));
+  await page.waitForTimeout(1200); // die Zahl läuft hoch
+  const oben = { jetzt: ganz(await page.textContent('.held-zahl')), monat: ganz(await page.textContent('.held-monat')) };
   assert.ok((await page.locator('.unterm-strich .strich-saeule').count()) > 0);
   // Budget: Rechnung „Was bleibt übrig?“ mit aufklappbaren Posten
-  await page.evaluate(() => { location.hash = 'budget'; });
+  await page.click('.held-rechnung');
   await page.waitForSelector('.rechnung .rechnung-frei');
-  assert.match(await page.textContent('.rechnung .rechnung-frei'), /Frei verfügbar\s*-?[\d.]+,\d\d/);
+  // Startseite und Budget-Reiter zeigen dieselben zwei Zahlen
+  assert.equal(Math.round(ganz(await page.textContent('.rechnung-frei:not(.rechnung-jetzt) b'))), oben.monat);
+  assert.equal(Math.round(ganz(await page.textContent('.rechnung-jetzt b'))), oben.jetzt);
   await page.click('.rechnung .rechnung-posten summary >> text=Feste Kosten');
   assert.ok((await page.locator('.rechnung .rechnung-posten[open] li').count()) > 0);
   // Aufgeklappt bleibt aufgeklappt, auch wenn im Hintergrund aktualisiert wird

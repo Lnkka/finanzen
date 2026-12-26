@@ -223,7 +223,9 @@ export function InstallierenBlatt() {
 
 export function HilfeBlatt({ m }) {
   return html`<div class="hilfe">
-    <details open><summary>Was heißt „Heute drin“?</summary>
+    ${m.hatUrlaub ? html`<details open><summary>Was heißt „Unterm Strich jetzt noch da“?</summary>
+      <p>Vom Einkommen gehen zuerst die festen Kosten, die Rücklagen für Töpfe und die Urlaubskasse ab. Das ist dein Budget im Monat. Was du davon schon ausgegeben hast, wird abgezogen, der Rest ist jetzt noch da. Bar-Einträge ändern die Zahl nicht, denn Bargeld zählt schon beim Abheben.</p></details>` : null}
+    <details open=${!m.hatUrlaub}><summary>Was heißt „Heute drin“?</summary>
       <p>Das Geld für den Alltag (Lebensmittel, Dampfen, Essen gehen, Shopping und alles andere, was du unterwegs einträgst), das bis zum Ende des Budgetmonats noch übrig ist, geteilt durch die restlichen Tage. Fixkosten und Töpfe sind schon abgezogen.</p></details>
     ${m.S > 1 ? html`<details><summary>Warum geht der Monat vom ${m.S}. bis zum ${m.S - 1}.?</summary>
       <p>Weil dein Geld um den ${m.S}. kommt. So gehört jede Ausgabe zu dem Geld, von dem sie bezahlt wird. Der Monat heißt nach dem Kalendermonat, in dem er überwiegend liegt.</p></details>` : null}

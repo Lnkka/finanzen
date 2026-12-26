@@ -65,35 +65,42 @@ function Posten({ m, titel, block, minus = true, ton = '' }) {
   </details>`;
 }
 
-// Was bleibt übrig? Einkommen minus feste Kosten minus Grundbedarf, und wofür der Rest verplant ist
+// Was bleibt übrig? Einkommen minus alles, was vorweg abgeht = Budget im Monat, minus Ausgegebenes = jetzt noch da
 function Rechnung({ m }) {
   const r = m.rechnung;
   if (!r || !(r.einkommen > 0)) return null;
+  // Im eigenen Konto dieselben zwei Zahlen wie auf der Startseite
+  const b = m.hatUrlaub && m.planAktiv ? m.budget : null;
+  const abweichung = b ? Math.round((b.monat - r.monat) * 100) / 100 : 0;
+  const monat = b ? b.monat : r.monat;
   return html`<section class="karte rechnung" aria-labelledby="rechnung-titel">
     <h2 class="karten-titel" id="rechnung-titel">Was bleibt übrig?</h2>
-    <p class="leise-text">Nach Plan, pro Monat. Tippe auf eine Zeile für die Einzelposten, auf einen Posten, um ihn zu ändern oder aus dem Plan zu nehmen.</p>
+    <p class="leise-text">Tippe auf eine Zeile für die Einzelposten, auf einen Posten, um ihn zu ändern oder aus dem Plan zu nehmen.</p>
     <div class="rechnung-liste">
       <${Posten} m=${m} titel="Einkommen" block=${{ summe: r.einkommen, liste: r.quellen }} minus=${false} ton="plus" />
       <${Posten} m=${m} titel="Feste Kosten" block=${r.fest} />
-      <div class="rechnung-zwischen"><span>Nach den festen Kosten</span><b>${eur(r.nachFest)}</b></div>
-      <${Posten} m=${m} titel="Grundbedarf" block=${r.grund} />
-      <div class="rechnung-frei"><span>Frei verfügbar</span><b class=${r.frei < 0 ? 'neg' : ''}>${eur(r.frei)}</b></div>
+      ${r.ruecklagen.summe > 0 ? html`<${Posten} m=${m} titel="Rücklagen für Töpfe" block=${r.ruecklagen} />` : null}
+      ${r.sparen.summe > 0 ? html`<${Posten} m=${m} titel=${m.hatUrlaub ? 'Urlaubskasse' : 'Sparen'} block=${r.sparen} ton="sun" />` : null}
+      ${Math.abs(abweichung) >= 0.01 ? html`<div class="rechnung-zwischen rechnung-abweichung"><span>${abweichung > 0 ? '+ Diesen Monat besser als geplant' : '− Diesen Monat schlechter als geplant'}</span><b>${eur(Math.abs(abweichung))}</b></div>` : null}
+      <div class="rechnung-frei"><span>Budget im Monat</span><b class=${monat < 0 ? 'neg' : ''}>${eur(monat)}</b></div>
+      ${b ? html`<div class="rechnung-zwischen"><span>− Schon ausgegeben</span><b>${eur(b.ausgegeben)}</b></div>
+      <div class="rechnung-frei rechnung-jetzt"><span>Jetzt noch da</span><b class=${b.jetzt < 0 ? 'neg' : ''}>${eur(b.jetzt)}</b></div>` : null}
     </div>
-    <p class="rechnung-unter">Davon verplant</p>
+    <p class="rechnung-unter">Wofür das Budget gedacht ist</p>
     <div class="rechnung-liste">
+      <${Posten} m=${m} titel="Grundbedarf" block=${r.grund} minus=${false} />
       <${Posten} m=${m} titel="Wichtiges" block=${r.wichtig} minus=${false} />
       <${Posten} m=${m} titel="Wünsche" block=${r.wunsch} minus=${false} />
-      ${r.sparen.summe > 0 ? html`<${Posten} m=${m} titel=${m.hatUrlaub ? 'Urlaubskasse' : 'Sparen'} block=${r.sparen} minus=${false} ton="sun" />` : null}
       <div class="rechnung-zwischen"><span>Puffer, nicht verplant</span><b class=${r.puffer < 0 ? 'neg' : 'pos'}>${eur(r.puffer)}</b></div>
     </div>
     ${r.ausblick.length ? html`<div class="rechnung-ausblick">
       <p class="rechnung-unter">Wenn die Raten enden</p>
       <ul>${r.ausblick.map((a) => html`<li>
-        <span><b>${a.name}</b><small>letzte Rate ${monatLang(a.ende)} · +${eur0(a.betrag)}</small></span>
-        <span class="rechnung-danach">frei verfügbar <b>${eur0(a.freiDanach)}</b></span>
+        <span><b>${a.name}</b><small>letzte Rate ${monatLang(a.ende)} · ${eur0(a.betrag)}</small></span>
+        <span class="rechnung-danach">dann im Monat mehr <b>+${eur0(a.zusammen)}</b></span>
       </li>`)}</ul>
     </div>` : null}
-    <p class="hinweis-klein"><${Icon} name="info" size=${16} /><span>Feste Kosten sind die Muss-Kategorien, die du nicht unterwegs einträgst, also Überweisungen, Lastschriften und Raten. Grundbedarf sind die Muss-Kategorien aus dem Eintragen-Formular.</span></p>
+    <p class="hinweis-klein"><${Icon} name="info" size=${16} /><span>Feste Kosten zählen voll, auch wenn sie erst noch abgebucht werden. Es sind die Muss-Kategorien, die du nicht unterwegs einträgst, also Überweisungen, Lastschriften und Raten.</span></p>
   </section>`;
 }
 

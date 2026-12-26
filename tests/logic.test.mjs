@@ -387,7 +387,7 @@ test('Unterm Strich: Rest-Budget wird eingerechnet, Überzogenes zählt voll, Ur
   assert.equal(untermStrich({ kategorien: [], einnahmen: 0, einnahmenPlan: 0 }).schnitt, null);
 });
 
-test('Was bleibt übrig: Einkommen, feste Kosten, Grundbedarf, frei verfügbar, Ausblick auf endende Raten', () => {
+test('Was bleibt übrig: Einkommen minus Festes, Rücklagen, Urlaubskasse = Budget im Monat, Ausblick auf endende Raten', () => {
   const kategorien = [
     { kategorie: 'Miete', typ: 'Muss', plan_budget: 600, budget: 600 },
     { kategorie: 'Kredit-Rate', typ: 'Muss', plan_budget: 150, budget: 150 },
@@ -411,17 +411,19 @@ test('Was bleibt übrig: Einkommen, feste Kosten, Grundbedarf, frei verfügbar, 
   assert.deepEqual(r.quellen, [{ name: 'Lohn', betrag: 1500 }]);
   assert.deepEqual(r.fest.liste.map((x) => x.name), ['Miete', 'Kredit-Rate', 'Handy-Rate']);
   assert.equal(r.fest.summe, 800);
-  assert.equal(r.nachFest, 700);
-  assert.equal(r.grund.summe, 340);
-  assert.equal(r.frei, 360);
+  assert.deepEqual(r.ruecklagen, { liste: [{ name: 'Apotheke', betrag: 40 }], summe: 40 });
+  assert.equal(r.monat, 1500 - 800 - 40 - 100);
+  assert.equal(r.grund.summe, 300);
+  // Läuft der Monat nach Plan, ist es genau die Zahl von der Startseite
+  assert.equal(monatsBudget({ kategorien, eingabe, einnahmenErw: 1500, urlaub: 100 }).monat, r.monat);
   assert.equal(r.wichtig.summe, 100);
   assert.equal(r.wunsch.summe, 80);
   assert.equal(r.sparen.summe, 100);
   assert.equal(r.puffer, 80);
   // Raten der Reihe nach; abgelaufene und solche ohne Ende zählen nicht
-  assert.deepEqual(r.ausblick.map((a) => [a.name, a.freiDanach]), [['Kredit', 510], ['Handy', 560]]);
+  assert.deepEqual(r.ausblick.map((a) => [a.name, a.zusammen]), [['Kredit', 150], ['Handy', 200]]);
   // Ohne aktiven Plan zählen die eingestellten Budgets
-  assert.equal(kalkulation({ kategorien: kategorien.map((k) => ({ ...k, plan_budget: 0 })), eingabe, katListe, einnahmenPlan: 0, raten: [], heute: '2026-12-21', planAktiv: false }).frei, 360);
+  assert.equal(kalkulation({ kategorien: kategorien.map((k) => ({ ...k, plan_budget: 0 })), eingabe, katListe, einnahmenPlan: 0, raten: [], heute: '2026-12-21', planAktiv: false }).monat, 560);
 });
 
 test('Unterm Strich: Ausgaben aus einem Topf belasten den Monat nur mit dem Monatsbetrag (wie der Puffer)', () => {
