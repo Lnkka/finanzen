@@ -1,12 +1,12 @@
-// Kontoauszug (CSV von Commerzbank oder comdirect) importieren: Datei wählen, Vorschau prüfen, speichern.
+// Kontoauszug (CSV von Commerzbank, comdirect oder ING) importieren: Datei wählen, Vorschau prüfen, speichern.
 import { html, useState, useMemo, useRef, useEffect } from '../lib.js';
 import { importBasis, importieren, navigiere, oeffne, useZustand, setze, bankMerken, kontostandAbgleichen } from '../store.js';
 import { Icon, Leer, konfetti } from '../ui.js';
 import { eur, eur0, datum, zahlAusEingabe, tageZwischen, zielKategorien } from '../logic.js';
-import { plan, gruppen as gruppenVon, fertig, dateiText } from '../import.js';
+import { plan, gruppen as gruppenVon, fertig, dateiText, BANK_NAME } from '../import.js';
 import { Seitenkopf, PRIO_KLASSE, kontoName } from './teile.js';
 
-/** Nur den Kontostand abgleichen, ohne neue Buchungen. vorgabe: aus der Datei (comdirect). */
+/** Nur den Kontostand abgleichen, ohne neue Buchungen. vorgabe: aus der Datei (comdirect, ING). */
 function KontostandFeld({ m, vorgabe = null }) {
   const [text, setText] = useState(typeof vorgabe === 'number' ? vorgabe.toFixed(2).replace('.', ',') : '');
   const [laeuft, setLaeuft] = useState(false);
@@ -61,7 +61,7 @@ export function Import({ m }) {
       if (ergebnisPlan.fehler) {
         setFehler(ergebnisPlan.fehler === 'nurvorgemerkt'
           ? 'In der Datei stehen nur vorgemerkte Umsätze. Die App übernimmt Buchungen erst, wenn die Bank sie gebucht hat.'
-          : 'Das ist kein CSV-Export von Commerzbank oder comdirect. Im Online-Banking unter „Umsätze“ den Zeitraum wählen und als CSV exportieren.');
+          : 'Das ist kein CSV-Export von Commerzbank, comdirect oder ING. Im Online-Banking unter „Umsätze“ den Zeitraum wählen und als CSV exportieren.');
         setSchritt('start');
         return;
       }
@@ -69,7 +69,7 @@ export function Import({ m }) {
       for (const g of gruppenVon(ergebnisPlan)) startWahl[g.stichwort] = { kat: '', merken: g.stichwort.length >= 3 };
       setP(ergebnisPlan);
       setWahl(startWahl);
-      // comdirect nennt den Kontostand in der Datei: gleich übernehmen
+      // comdirect und ING nennen den Kontostand in der Datei: gleich übernehmen
       if (typeof ergebnisPlan.kontostand === 'number') setKonto(ergebnisPlan.kontostand.toFixed(2).replace('.', ','));
       setSchritt('vorschau');
     } catch (e) {
@@ -131,14 +131,14 @@ export function Import({ m }) {
         <ol class="schritte">
           <li>Im Online-Banking (am PC) das Konto öffnen, dann <b>Umsätze</b>.</li>
           <li>Zeitraum wählen: am besten ${letzteBank ? html`ab dem <b>${datum(letzteBank.datum)}</b> (deine letzte Bankbuchung)` : 'die letzten Wochen'}. Überschneidungen sind kein Problem, doppelte Buchungen werden erkannt.</li>
-          <li><b>Exportieren → CSV</b> und die Datei hier auswählen. Am Handy geht auch: Datei <b>teilen → Finanzen</b>.</li>
+          <li><b>Exportieren → CSV</b> und die Datei hier auswählen. Das klappt mit Commerzbank, comdirect und ING. Am Handy geht auch: Datei <b>teilen → Finanzen</b>.</li>
         </ol>
         ${letzteBank && tageZwischen(letzteBank.datum, m.heute) > 0 ? html`<p class="hinweis-klein"><${Icon} name="info" size=${16} />Seit der letzten Bankbuchung sind ${tageZwischen(letzteBank.datum, m.heute)} Tage vergangen.</p>` : null}
       </section>
       ${schritt === 'start' ? html`<${KontostandFeld} m=${m} />` : null}` : null}
 
     ${schritt === 'vorschau' || schritt === 'senden' ? html`
-      ${zielName ? html`<p class="import-ziel"><${Icon} name="info" size=${16} /><span>${p.bank === 'comdirect' ? 'comdirect' : 'Commerzbank'}-Auszug · wird in <b>${zielName}</b> importiert</span></p>` : null}
+      ${zielName ? html`<p class="import-ziel"><${Icon} name="info" size=${16} /><span>${BANK_NAME[p.bank]}-Auszug · wird in <b>${zielName}</b> importiert</span></p>` : null}
       <div class="kennzahlen">
         <div class="kennzahl"><span>Neu</span><b>${p.neu.length}</b><small>Buchungen</small></div>
         <div class="kennzahl"><span>Schon da</span><b>${p.doppelt}</b><small>werden übersprungen</small></div>

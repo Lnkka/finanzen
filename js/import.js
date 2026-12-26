@@ -1,4 +1,4 @@
-// Import von Kontoauszügen (CSV von Commerzbank und comdirect): reine Rechenlogik, ohne Bildschirm und ohne Server.
+// Import von Kontoauszügen (CSV von Commerzbank, comdirect und ING): reine Rechenlogik, ohne Bildschirm und ohne Server.
 // Die Buchungs-ID (MD5) muss exakt so gebildet werden wie bisher, sonst würden alte Buchungen doppelt importiert.
 
 export function md5(text) {
@@ -143,16 +143,37 @@ export function comdirectText(roh) {
   return { wer, zweck };
 }
 
+/** Kopfzeile der ING: „Buchung“ statt „Buchungstag“, dazu „Auftraggeber/Empfänger“ und „Betrag“. */
+const istIngKopf = (k) => k.includes('Buchung') && k.includes('Auftraggeber/Empfänger') && k.includes('Betrag');
+export const BANK_NAME = { commerzbank: 'Commerzbank', comdirect: 'comdirect', ing: 'ING' };
+
+/**
+ * Kontostand aus einer ING-Datei. Der Saldo über der Tabelle gilt für den Tag des Exports, nicht für das Ende des
+ * gewählten Zeitraums. Er zählt deshalb nur, wenn er zum Saldo der neuesten Buchung in der Datei passt.
+ */
+function ingKontostand(rows, h, kopf) {
+  const zeile = rows.slice(0, h).find((r) => String(r[0] || '').trim() === 'Saldo');
+  const saldo = zeile ? betrag(zeile[1]) : null;
+  const iSaldo = kopf.indexOf('Saldo'), iTag = kopf.indexOf('Buchung');
+  if (saldo === null || iSaldo < 0) return null;
+  const daten = rows.slice(h + 1).map((r) => ({ d: datum(r[iTag]), s: betrag(r[iSaldo]) })).filter((x) => x.d);
+  if (!daten.length) return null;
+  const erste = daten[0], letzte = daten[daten.length - 1];
+  const neueste = erste.d > letzte.d ? [erste] : erste.d < letzte.d ? [letzte] : [erste, letzte];
+  return neueste.some((x) => x.s !== null && Math.abs(x.s - saldo) < 0.005) ? saldo : null;
+}
+
 export function plan({ text, basis }) {
   const rows = csv(String(text).replace(/^\uFEFF/, ''), ';');
   let h = -1;
-  for (let i = 0; i < Math.min(rows.length, 25); i++) if (rows[i].map((x) => x.trim()).includes('Buchungstag')) { h = i; break; }
+  for (let i = 0; i < Math.min(rows.length, 25); i++) { const k = rows[i].map((x) => x.trim()); if (k.includes('Buchungstag') || istIngKopf(k)) { h = i; break; } }
   if (h < 0) return { fehler: 'keinecsv' };
   const kopf = rows[h].map((x) => x.trim());
   const ix = (n) => kopf.indexOf(n);
   const comdirect = ix('Umsatz in EUR') >= 0;
-  const iTag = ix('Buchungstag'), iBet = comdirect ? ix('Umsatz in EUR') : ix('Betrag'), iText = ix('Buchungstext'),
-    iEmp = ix('Empfänger'), iSen = ix('Sender'), iZw = ix('Verwendungszweck'), iVorgang = ix('Vorgang');
+  const ing = !comdirect && istIngKopf(kopf);
+  const iTag = ing ? ix('Buchung') : ix('Buchungstag'), iBet = comdirect ? ix('Umsatz in EUR') : ix('Betrag'), iText = ix('Buchungstext'),
+    iEmp = ing ? ix('Auftraggeber/Empfänger') : ix('Empfänger'), iSen = ix('Sender'), iZw = ix('Verwendungszweck'), iVorgang = ix('Vorgang');
   if (iTag < 0 || iBet < 0 || iText < 0) return { fehler: 'keinecsv' };
   // comdirect nennt den Kontostand über der Tabelle („Neuer Kontostand“; „1.234,56 EUR“)
   let kontostand = null, vorgemerkt = 0;
@@ -161,6 +182,7 @@ export function plan({ text, basis }) {
       if (/^Neuer Kontostand/i.test(String(rows[i][0] || '').trim())) kontostand = betrag(String(rows[i][1] || '').replace(/EUR/i, ''));
     }
   }
+  if (ing) kontostand = ingKontostand(rows, h, kopf);
   const regelListe = (basis.regeln || []).map((r) => [String(r[0] || '').trim().toLowerCase(), String(r[1] || '').trim()]).filter((r) => r[0] && r[1]);
   const ids = new Set(basis.ids || []);
   const offen = (basis.offen || []).filter((b) => b.datum && typeof b.betrag === 'number');
@@ -173,7 +195,8 @@ export function plan({ text, basis }) {
     if (comdirect && !d && b !== null && /^offen$/i.test(String(r[iTag] || '').trim())) { vorgemerkt++; continue; }
     if (!d || b === null) continue;
     gelesen++;
-    const roh = String(r[iText] || '').replace(/\s+/g, ' ').trim();
+    // Die ING teilt den Text auf mehrere Spalten auf: Erst alle zusammen machen die Buchung eindeutig
+    const roh = (ing ? [r[iEmp], r[iText], r[iZw]].map((x) => x || '').join(' ') : String(r[iText] || '')).replace(/\s+/g, ' ').trim();
     const schluessel = deTag(d) + '|' + b.toFixed(2) + '|' + roh;
     zaehler[schluessel] = (zaehler[schluessel] || 0) + 1;
     const id = md5(schluessel + '#' + zaehler[schluessel]);
@@ -207,7 +230,7 @@ export function plan({ text, basis }) {
   }
   if (gelesen === 0) return { fehler: vorgemerkt ? 'nurvorgemerkt' : 'keinecsv' };
   neu.sort((x, y) => (x.datum < y.datum ? 1 : x.datum > y.datum ? -1 : 0));
-  return { neu, doppelt, zusammen, gelesen, bank: comdirect ? 'comdirect' : 'commerzbank', kontostand, vorgemerkt };
+  return { neu, doppelt, zusammen, gelesen, bank: comdirect ? 'comdirect' : ing ? 'ing' : 'commerzbank', kontostand, vorgemerkt };
 }
 
 /** Unbekannte Empfänger, zusammengefasst nach Stichwort. */

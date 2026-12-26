@@ -675,6 +675,24 @@ test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen
   // Auf dem ersten Gerät ist davon nichts zu sehen, auch nicht in der Tabelle
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some((x) => x.startsWith('fz.lokal'))), false);
   assert.equal((await handyZeilen(13.37)).length, 0);
+  // Kontoauszug der ING in das eigene Konto: Kontostand kommt aus der Datei
+  const h = new Date(), tag = (n) => { const d = new Date(h.getFullYear(), h.getMonth(), h.getDate() - n); return [d.getDate(), d.getMonth() + 1].map((x) => String(x).padStart(2, '0')).join('.') + '.' + d.getFullYear(); };
+  const ing = ['Umsatzanzeige;Datei erstellt am: ' + tag(0) + ' 10:00', '', 'IBAN;DE00', 'Kontoname;Girokonto', 'Bank;ING', 'Kunde;Erika Beispiel', 'Zeitraum;x', 'Saldo;700,00;EUR', '', 'Sortierung;Datum absteigend', '', 'Hinweis', '',
+    'Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung',
+    `${tag(0)};${tag(0)};Laden X;Lastschrift;Einkauf;700,00;EUR;-13,37;EUR`, `${tag(3)};${tag(3)};Vermieter;Überweisung;Miete;713,37;EUR;-500,00;EUR`].join('\n');
+  await p.evaluate(() => { location.hash = 'import'; });
+  await p.setInputFiles('.seite.import input[type=file]', { name: 'Umsatzanzeige.csv', mimeType: 'text/csv', buffer: Buffer.from(ing, 'latin1') });
+  await p.waitForSelector('.import-ziel');
+  assert.match(await p.textContent('.import-ziel'), /ING-Auszug · wird in Privat importiert/);
+  assert.deepEqual((await p.locator('.kennzahl b').allTextContents()).map(Number), [2, 0, 1]);
+  await p.click('button:has-text("Buchungen importieren")');
+  await p.waitForSelector('.import-fertig');
+  await feiernWeg(p);
+  await p.evaluate(() => { location.hash = 'start'; });
+  await bis(async () => (await p.textContent('.held-fuss')).includes('700,00'));
+  assert.equal(await p.locator('text=passt nicht zur Bank').count(), 0);
+  assert.deepEqual(fremd, []);
+  await p.evaluate(() => { location.hash = 'mehr'; });
   // Löschen räumt alles weg, das andere Konto bleibt
   await p.click('button:has-text("„Privat“ löschen")');
   await p.click('.frage-zeile .btn.gefahr');

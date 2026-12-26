@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText, kontoFuerDatei, kategorieFuer, regelVorschlag } from '../js/import.js';
+import { md5, csv, datum, betrag, bereinigen, plan, gruppen, fertig, stichwort, comdirectText, kontoFuerDatei, kategorieFuer, regelVorschlag, dateiText } from '../js/import.js';
 
 const KOPF = 'Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie;Sender;Empfänger;Verwendungszweck';
 const zeile = (tag, text, bet, emp = '', zweck = '') => `${tag};${tag};Lastschrift;"${text}";${bet};EUR;DE00123;Sonstiges;;${emp};${zweck}`;
@@ -190,4 +190,46 @@ test('Merken: bei Empfängern mit mehreren Zwecken nach dem Verwendungszweck, ni
   assert.deepEqual(v('5'), { begriff: 'supermarkt nord', an: false }); // ein Einkauf anders heißt nicht: ab jetzt alle anders
   assert.deepEqual(v('7'), { begriff: 'neuer laden', an: true });
   assert.deepEqual(v('9'), { begriff: 'versand ag', an: false }); // der Zweck steht bei allen
+});
+
+// ---- ING (erfundene Datei im Format der ING)
+const ING_KOPF = 'Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung';
+const ingDatei = (zeilen, { saldo = '1.234,56', kopf = ING_KOPF, sortierung = 'Datum absteigend' } = {}) => ['Umsatzanzeige;Datei erstellt am: 26.12.2026 10:15', ';Letztes Update: aktuell', '',
+  'IBAN;DE00 5001 0517 0000 0000 00', 'Kontoname;Girokonto', 'Bank;ING', 'Kunde;Erika Beispiel', 'Zeitraum;01.12.2026 - 26.12.2026', `Saldo;${saldo};EUR`, '', `Sortierung;${sortierung}`, '',
+  'In der CSV-Datei finden Sie alle bereits gebuchten Umsätze. Die vorgemerkten Umsätze werden nicht aufgenommen, auch wenn sie in Ihrem Internetbanking angezeigt werden.', '', kopf, ...zeilen].join('\r\n') + '\r\n';
+const ingZeilen = [
+  '23.12.2026;24.12.2026;VISA REWE MARKT 123;Lastschrift;NR XXXX 0000 BERLIN KAUFUMSATZ;1.234,56;EUR;-45,44;EUR',
+  '22.12.2026;22.12.2026;Neuer Laden;Lastschrift;"Rechnung; Teil 1";1.280,00;EUR;-20,00;EUR',
+  '01.12.2026;01.12.2026;Arbeitgeber GmbH;Gehalt/Rente;Lohn Dezember;1.300,00;EUR;1.250,00;EUR'
+];
+const ingBasis = { ids: [], offen: [], regeln: [['rewe', 'Lebensmittel'], ['gehalt', 'Einkommen']] };
+
+test('ING: Buchungen, Kategorien und Kontostand', () => {
+  const p = plan({ text: ingDatei(ingZeilen), basis: ingBasis });
+  assert.equal(p.bank, 'ing');
+  assert.equal(p.kontostand, 1234.56);
+  assert.deepEqual(p.neu.map((n) => [n.datum, n.betrag, n.wer, n.zweck, n.kategorie]), [
+    ['2026-12-23', -45.44, 'VISA REWE MARKT 123', 'NR XXXX 0000 BERLIN KAUFUMSATZ', 'Lebensmittel'],
+    ['2026-12-22', -20, 'Neuer Laden', 'Rechnung; Teil 1', 'Unbekannt'],
+    ['2026-12-01', 1250, 'Arbeitgeber GmbH', 'Lohn Dezember', 'Einkommen']]);
+  // Überschneidung: derselbe Zeitraum noch einmal, andere Sortierung und ohne Saldo-Spalte, bringt nichts Neues
+  const ohne = ingZeilen.map((z) => z.replace(/;[\d.]+,\d\d;EUR;(?=-?[\d.]+,)/, ';')).reverse();
+  const q = plan({ text: ingDatei(ohne, { kopf: ING_KOPF.replace('Saldo;Währung;', '').replace('Wertstellungsdatum', 'Valuta'), sortierung: 'Datum aufsteigend' }), basis: { ...ingBasis, ids: p.neu.map((n) => n.id) } });
+  assert.deepEqual([q.neu.length, q.doppelt, q.kontostand], [0, 3, null]);
+});
+
+test('ING: Saldo des Exporttags zählt nicht, wenn die Datei einen älteren Zeitraum zeigt', () => {
+  assert.equal(plan({ text: ingDatei(ingZeilen, { saldo: '999,00' }), basis: ingBasis }).kontostand, null);
+  assert.equal(plan({ text: ingDatei([...ingZeilen].reverse()), basis: ingBasis }).kontostand, 1234.56);
+});
+
+test('ING: gleiche Käufe am selben Tag bleiben getrennt, eigener Eintrag wird verbunden, Umlaute in Windows-1252', async () => {
+  const kaffee = '23.12.2026;23.12.2026;Bäckerei Süß;Lastschrift;Kaffee;10,00;EUR;-3,00;EUR';
+  const offen = [{ id: 'H-1', datum: '2026-12-23', betrag: -3, kategorie: 'Essen gehen', zweck: '' }];
+  const bytes = Uint8Array.from(ingDatei([kaffee, kaffee]), (c) => c.charCodeAt(0));
+  const p = plan({ text: await dateiText(new Blob([bytes])), basis: { ...ingBasis, offen } });
+  assert.equal(p.neu.length, 2);
+  assert.equal(new Set(p.neu.map((n) => n.id)).size, 2);
+  assert.equal(p.neu[0].wer, 'Bäckerei Süß');
+  assert.deepEqual(p.zusammen, ['H-1']);
 });
