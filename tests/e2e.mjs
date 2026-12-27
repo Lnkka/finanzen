@@ -1,6 +1,6 @@
 // Ende-zu-Ende-Tests im echten Browser (Chromium über Playwright) gegen den nachgebauten Google-Server.
 // Aufruf: node --test --test-concurrency=1 tests/e2e.mjs
-// Startet den Testserver selbst auf den Ports 8090/8091. Optional: FZ_CSV=<Kontoauszug.csv> für den Import-Test mit echter Datei.
+// Startet den Testserver selbst auf den Ports 8090 bis 8093 (FZ_PORT ändert den ersten). Optional: FZ_CSV=<Kontoauszug.csv> für den Import-Test mit echter Datei.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -11,10 +11,11 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const wurzel = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const APP = 8090, APIP = 8091, APIP2 = 8092;
+const APP = Number(process.env.FZ_PORT || 8090), APIP = APP + 1, APIP2 = APP + 2, APIP3 = APP + 3;
 const BASIS = `http://localhost:${APP}/finanzen-app/`;
 const API = `http://localhost:${APIP}/macros/s/TEST/exec`;
 const API2 = `http://localhost:${APIP2}/macros/s/TEST2/exec`;
+const API3 = `http://localhost:${APIP3}/macros/s/TEST3/exec`;
 const CSV = process.env.FZ_CSV || '';
 
 let server, browser, ctx, page;
@@ -69,7 +70,7 @@ async function eintragen(betrag, chip = 0, p = page) {
 }
 
 test.before(async () => {
-  server = spawn(process.execPath, [path.join(wurzel, 'tests/dev-server.mjs'), String(APP), String(APIP), String(APIP2)], { stdio: 'pipe' });
+  server = spawn(process.execPath, [path.join(wurzel, 'tests/dev-server.mjs'), String(APP), String(APIP), String(APIP2), String(APIP3)], { stdio: 'pipe' });
   await bis(async () => { try { await steuer('neu=1'); return true; } catch (e) { return false; } });
   browser = await chromium.launch();
   ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
@@ -712,6 +713,97 @@ test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen
   assert.match(await q.textContent('.held-fuss'), /799,03/);
   await k2.close();
   await k.close();
+});
+
+test('Gemeinsames Urlaubskonto: zwei Geräte, eine Kasse, sonst nichts sichtbar', async () => {
+  const geraet = async (name) => { const k = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 }); const p = await k.newPage(); beobachte(p, name); return [k, p]; };
+  const foto = async (p, name) => { if (FOTOS) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(FOTOS, `urlaub-${name}.png`), fullPage: true }); } };
+  const stand = async (p) => (await p.textContent('.held-zahl')).replace(/\s/g, ' ');
+  const [k1, p1] = await geraet('Urlaub 1');
+  // Erstes Gerät: hat schon zwei Konten und nimmt den Urlaub als dritten Reiter dazu
+  await p1.goto(BASIS);
+  await p1.evaluate((v) => localStorage.setItem('fz.verbindung', v), await page.evaluate(() => localStorage.getItem('fz.verbindung')));
+  await p1.reload();
+  await p1.waitForSelector('.held');
+  await feiernWeg(p1);
+  await p1.evaluate(() => { location.hash = 'mehr'; });
+  await p1.click('text=Weiteres Konto verbinden');
+  await p1.fill('.blatt input[type=url]', API3);
+  await p1.click('.blatt button[type=submit]');
+  await p1.waitForSelector('.konto-knopf.an:has-text("Urlaub")');
+  await p1.waitForTimeout(500);
+  await feiernWeg(p1);
+  await p1.evaluate(() => { location.hash = 'start'; });
+  await p1.waitForSelector('.held-knoepfe');
+  assert.equal(await p1.locator('.mission, .chip-serie').count(), 0);
+  await foto(p1, '1-leer');
+  // Geld, das schon da ist
+  await p1.click('button:has-text("Kontostand übernehmen")');
+  await p1.fill('.kontostand-zeile input', '250');
+  await p1.click('.kontostand-zeile button:has-text("Übernehmen")');
+  await toastMit(/Kontostand übernommen: 250,00/, p1);
+  await p1.evaluate(() => { location.hash = 'start'; });
+  await bis(async () => /250/.test(await stand(p1)));
+  await p1.waitForTimeout(600);
+  await feiernWeg(p1);
+  // Ziel
+  await p1.click('.held-hinweis:has-text("Ziel festlegen")');
+  await p1.fill('.blatt .betrag-eingabe', '1000');
+  await p1.click('.blatt-fuss .btn');
+  await p1.waitForSelector('.held-sub:has-text("750")');
+  // Einzahlung
+  await p1.click('.held-knoepfe .btn:has-text("Einzahlung")');
+  await p1.fill('.blatt .betrag-eingabe', '100');
+  if (FOTOS) { await p1.waitForTimeout(500); await p1.screenshot({ path: path.join(FOTOS, 'urlaub-2-einzahlen.png') }); }
+  await p1.click('.blatt .kat-chip:has-text("Von Alex")');
+  await p1.click('.blatt-fuss .btn');
+  await bis(async () => /350/.test(await stand(p1)));
+  // Einladung: genau dieses Konto, sonst keins
+  await p1.waitForTimeout(500);
+  await feiernWeg(p1);
+  const v3 = await p1.evaluate(() => { const id = JSON.parse(localStorage.getItem('fz.aktiv')); const v = JSON.parse(localStorage.getItem('fz.verbindung.' + id)); return JSON.stringify({ u: v.url, k: v.k }); });
+  const link = BASIS + '#verbinden=' + Buffer.from(v3).toString('base64url');
+  const [k2, p2] = await geraet('Urlaub 2');
+  await p2.goto(link);
+  await p2.waitForSelector('.held-knoepfe');
+  await bis(async () => /350/.test(await stand(p2)));
+  assert.equal(await p2.locator('.konto-reiter').count(), 0, 'das andere Gerät sieht nur den Urlaub');
+  await feiernWeg(p2);
+  await p2.click('.held-knoepfe .btn:has-text("Einzahlung")');
+  await p2.fill('.blatt .betrag-eingabe', '200');
+  await p2.click('.blatt .kat-chip:has-text("Von Kim")');
+  await p2.click('.blatt-fuss .btn');
+  await bis(async () => /550/.test(await stand(p2)));
+  await bis(async () => (await p2.evaluate(() => localStorage.getItem('fz.warteschlange') || '[]')) === '[]');
+  await p2.waitForTimeout(500);
+  await feiernWeg(p2);
+  // Kommt auf dem ersten Gerät an, sobald die App nach vorn geholt wird
+  await p1.waitForTimeout(2100);
+  await p1.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await bis(async () => /550/.test(await stand(p1)));
+  await p1.waitForTimeout(500);
+  await feiernWeg(p1);
+  assert.match(await p1.textContent('.einzahlungen'), /Von Kim200,00.*Von Alex100,00.*250,00/s);
+  // Ausgabe
+  await eintragen('80,50', 0, p1);
+  await bis(async () => /470|469/.test(await stand(p1)));
+  await p1.waitForTimeout(6000);
+  await feiernWeg(p1);
+  await foto(p1, '3-start');
+  for (const r of ['budget', 'ziele', 'mehr', 'verlauf', 'buchungen', 'import']) { await p1.evaluate((x) => { location.hash = x; }, r); await p1.waitForTimeout(300); assert.ok(await p1.locator('.seite').count(), r); await foto(p1, '4-' + r); }
+  await p1.evaluate(() => { location.hash = 'budget'; });
+  assert.match(await p1.textContent('.nav-knopf >> nth=1'), /Kasse/);
+  assert.equal(await p1.locator('text=wartet auf Bank').count(), 0);
+  // Eigene Kategorie: ohne Budget und Wichtigkeit
+  await p1.click('.budget-knoepfe .btn:has-text("Kategorien")');
+  await p1.click('.blatt .btn:has-text("Neue Kategorie")');
+  assert.equal(await p1.locator('.blatt .eingabe-euro').count(), 0);
+  await foto(p1, '5-kategorie');
+  await p1.fill('.blatt input.eingabe >> nth=0', 'Mietwagen');
+  await p1.click('.blatt .typ-knopf:has-text("Ausgabe")');
+  await p1.click('.blatt-fuss .btn');
+  await p1.waitForSelector('.kat-zeile-name:has-text("Mietwagen")');
+  await k1.close(); await k2.close();
 });
 
 test('Installierbar (Manifest und Offline-Speicher)', async () => {

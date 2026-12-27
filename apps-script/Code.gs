@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.5.0';
+var FZ_VERSION = '1.6.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -295,6 +295,7 @@ function daten_() {
     buchungen: buch.liste,
     unbekannt: buch.unbekannt,
     zaehler: buch.zaehler,
+    summen: buch.summen,
     abschluss: abschlussLesen_(ss, tz),
     aktivitaet: aktivitaetLesen_(ss, tz),
     einstellungen: {
@@ -344,14 +345,16 @@ function buchungenLesen_(ss, tz) {
     var x = a.datum || '', y = b.datum || '';
     return x < y ? 1 : x > y ? -1 : 0;
   });
-  var sparen = 0, eintraege = 0;
+  var sparen = 0, eintraege = 0, summen = {};
   for (var j = 0; j < alle.length; j++) {
     var b = alle[j];
     if (b.kategorie === 'Urlaubskasse' && b.zaehlt === 'Ja' && b.betrag !== null && b.betrag < 0) sparen += -b.betrag;
     if (b.quelle === 'Handy') eintraege++;
+    if (b.zaehlt === 'Ja' && b.betrag !== null) summen[b.kategorie || 'Unbekannt'] = rund_((summen[b.kategorie || 'Unbekannt'] || 0) + b.betrag);
   }
   return {
     liste: alle.slice(0, FZ_MAX_BUCHUNGEN),
+    summen: summen, // je Kategorie über alle Buchungen, nicht nur die mitgeschickten
     unbekannt: alle.filter(function (x) { return x.kategorie === 'Unbekannt' || x.kategorie === ''; }).slice(0, 200),
     zaehler: { buchungen: alle.length, eintraege: eintraege, gespart: rund_(sparen) }
   };
@@ -463,7 +466,7 @@ function tageZwischen_(a, b) {
 
 /**
  * Angaben zum Konto aus dem Blatt Einstellungen (Zeilen 13 bis 16, jeweils Bezeichnung in A und Wert in B):
- * Name, Art (privat oder haushalt), die Einnahme, mit der ein neuer Budgetmonat beginnt, und
+ * Name, Art (privat, haushalt oder urlaub), die Einnahme, mit der ein neuer Budgetmonat beginnt, und
  * eine Einnahme, die im Voraus kommt (Zeile 16: Kategorie in B, ab welchem Tag in C). Sie zählt ab
  * diesem Tag schon für den nächsten Monat, ohne dass der Monat früher beginnt.
  * Fehlen die Zeilen, gilt ein privates Konto mit dem Übergangsgeld als Start-Einnahme.
@@ -477,7 +480,7 @@ function konto_(ss) {
   var vorabAb = Math.round(zahl_(z[3][2]) || 15);
   return {
     name: hat(0) ? String(z[0][1] || '').trim().slice(0, 30) : '',
-    art: art === 'haushalt' ? 'haushalt' : 'privat',
+    art: art === 'haushalt' || art === 'urlaub' ? art : 'privat',
     startEinnahme: hat(2) ? String(z[2][1] || '').trim() : FZ_START_EINNAHME,
     vorab: vorabKat ? { kat: vorabKat, ab: Math.max(2, Math.min(28, vorabAb)) } : null
   };
@@ -699,6 +702,31 @@ function regelnEinfuegen_(ss, regeln, katMap) {
   return neu.length;
 }
 
+/** Summen für den Kontostand: Bankbuchungen nach dem Startdatum und eigene Einträge, die noch nicht bei der Bank sind. */
+function standSummen_(ss, tz) {
+  var start = wert_(blatt_(ss, FZ_BLATT.einstellungen).getRange(3, 2).getValue(), tz) || '';
+  var werte = buchungenRoh_(ss).werte, r = { anzahlBank: 0, bank: 0, offen: 0 };
+  for (var i = 0; i < werte.length; i++) {
+    var b = buchungZeile_(werte[i], tz);
+    if (b.betrag === null) continue;
+    if (b.quelle === 'Bank') { r.anzahlBank++; if (b.datum > start) r.bank += b.betrag; }
+    if (b.status === 'offen') r.offen += b.betrag;
+  }
+  return r;
+}
+
+/**
+ * Urlaubskonto: Solange kein Kontoauszug eingelesen war, gilt der genannte Kontostand, der Startkontostand wird danach
+ * gerechnet. Ohne Angabe bleibt beim ersten Kontoauszug der bisherige Stand. Danach wird nur noch verglichen.
+ */
+function standUebernehmen_(ss, tz, vorher, startVorher, genannt) {
+  var jetzt = standSummen_(ss, tz);
+  if (genannt === null && (!jetzt.anzahlBank || !startVorher)) return null;
+  var bank = genannt !== null ? genannt : startVorher + vorher.offen - jetzt.offen;
+  blatt_(ss, FZ_BLATT.einstellungen).getRange(4, 2).setValue(rund_(bank - (jetzt.anzahlBank ? jetzt.bank : jetzt.offen)));
+  return rund_(bank);
+}
+
 function importieren_(q) {
   var ss = tabelle_();
   var tz = zeitzone_(ss);
@@ -708,6 +736,11 @@ function importieren_(q) {
   var startKat = kontoAng.startEinnahme;
   var zeilen = Array.isArray(q.zeilen) ? q.zeilen : [];
   if (zeilen.length > 3000) wirf_('eingabe', 'Zu viele Buchungen auf einmal (höchstens 3000).');
+
+  var genannt = q.kontostand === null || q.kontostand === undefined || q.kontostand === '' ? null : Number(q.kontostand);
+  if (genannt !== null && (!isFinite(genannt) || Math.abs(genannt) > 10000000)) wirf_('eingabe', 'Der Kontostand ist keine gültige Zahl.');
+  var standVorher = kontoAng.art === 'urlaub' ? standSummen_(ss, tz) : null;
+  var startVorher = standVorher ? zahl_(blatt_(ss, FZ_BLATT.einstellungen).getRange(4, 2).getValue()) || 0 : 0;
 
   var sh = blatt_(ss, FZ_BLATT.buchungen);
   var ids = {};
@@ -749,12 +782,10 @@ function importieren_(q) {
 
   var regeln = regelnEinfuegen_(ss, q.regeln, katMap);
 
-  var kontostand = q.kontostand;
-  if (kontostand !== null && kontostand !== undefined && kontostand !== '') {
-    var k = Number(kontostand);
-    if (!isFinite(k) || Math.abs(k) > 10000000) wirf_('eingabe', 'Der Kontostand ist keine gültige Zahl.');
-    blatt_(ss, FZ_BLATT.einstellungen).getRange(8, 2, 1, 2).setValues([[rund_(k), datum_(heute_(tz), tz)]]);
+  if (genannt !== null) {
+    blatt_(ss, FZ_BLATT.einstellungen).getRange(8, 2, 1, 2).setValues([[rund_(genannt), datum_(heute_(tz), tz)]]);
   }
+  var stand = standVorher && !standVorher.anzahlBank ? standUebernehmen_(ss, tz, standVorher, startVorher, genannt) : null;
 
   var punkte = 0;
   if (neu.length) {
@@ -766,7 +797,9 @@ function importieren_(q) {
       punkte += FZ_PUNKTE.zuordnen * zugeordnet;
     }
   }
-  return { neu: neu.length, doppelt: doppelt, zusammen: zusammen, regeln: regeln, punkte: punkte };
+  var ergebnis = { neu: neu.length, doppelt: doppelt, zusammen: zusammen, regeln: regeln, punkte: punkte };
+  if (stand !== null) ergebnis.stand = stand;
+  return ergebnis;
 }
 
 function zuordnen_(q) {

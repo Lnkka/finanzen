@@ -30,7 +30,9 @@ export const katAenderbar = (m, name) => { const k = katInfo(m, name); return !!
  */
 export function KategorieFormular({ m, alt = null, nur = null, eingebettet = false, fertig, abbrechen }) {
   const k = alt ? katInfo(m, alt) : null;
-  const erlaubt = k ? (k.typ === 'Einnahme' ? ['Einnahme'] : ['Muss', 'Wichtig', 'Wunsch'])
+  // Urlaubskonto: kein Monatsbudget, deshalb nur Einzahlung oder Ausgabe
+  const kasse = m.istUrlaub;
+  const erlaubt = kasse ? (k ? [k.typ] : nur === 'Einnahme' ? ['Einnahme'] : nur === 'Ausgabe' ? ['Wunsch'] : ['Wunsch', 'Einnahme']) : k ? (k.typ === 'Einnahme' ? ['Einnahme'] : ['Muss', 'Wichtig', 'Wunsch'])
     : nur === 'Einnahme' ? ['Einnahme'] : nur === 'Ausgabe' ? ['Muss', 'Wichtig', 'Wunsch'] : AENDERBAR;
   const [name, setName] = useState('');
   const [typ, setTyp] = useState(k ? k.typ : erlaubt.length === 1 ? erlaubt[0] : null);
@@ -89,18 +91,18 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
     </label>`}
 
     ${erlaubt.length > 1 ? html`<div class="feld">
-      <span>Wie wichtig?</span>
-      <div class="typ-wahl" role="radiogroup" aria-label="Wie wichtig?">
+      <span>${kasse ? 'Was ist es?' : 'Wie wichtig?'}</span>
+      <div class="typ-wahl" role="radiogroup" aria-label=${kasse ? 'Was ist es?' : 'Wie wichtig?'}>
         ${KAT_TYPEN.filter((t) => erlaubt.includes(t.id)).map((t) => html`<button type="button" role="radio" aria-checked=${typ === t.id}
           class=${'typ-knopf' + (typ === t.id ? ' an' : '')} onClick=${() => setTyp(t.id)}>
           <span class=${'punkt f-' + PRIO_KLASSE[t.id]} aria-hidden="true"></span>
-          <span class="typ-text"><b>${t.text}</b><small>${t.info}</small></span>
+          <span class="typ-text"><b>${kasse ? (t.id === 'Einnahme' ? 'Einzahlung' : 'Ausgabe') : t.text}</b><small>${kasse ? (t.id === 'Einnahme' ? 'Geld, das in die Kasse kommt' : 'Wofür ihr das Geld ausgebt') : t.info}</small></span>
         </button>`)}
       </div>
       ${versucht && typFehler ? html`<p class="feld-fehler" role="alert">${typFehler}</p>` : null}
     </div>` : null}
 
-    <label class="feld">
+    ${kasse ? null : html`<label class="feld">
       <span>${typ === 'Einnahme' ? 'Erwartet pro Monat' : 'Budget pro Monat'} <small>(0 = nicht eingeplant)</small></span>
       <div class="eingabe-euro">
         <input class="eingabe" inputmode="decimal" placeholder="0" value=${k && k.fest ? String(k.budget).replace('.', ',') : text}
@@ -110,7 +112,7 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
       </div>
       ${k && k.fest ? html`<small class="leise-text">Kommt aus einer Formel in der Tabelle, z. B. aus dem Blatt Raten. Dort ändern.</small>` : null}
       ${versucht && budgetFehler ? html`<p class="feld-fehler" role="alert">${budgetFehler}</p>` : null}
-    </label>
+    </label>`}
 
     ${k && k.topf && budget !== null && Math.abs(budget - k.budget) >= 0.005 ? html`<p class="hinweis-klein"><${Icon} name="info" size=${16} /><span>Das ist ein Topf. Sein Stand wird mit dem neuen Betrag für alle bisherigen Monate neu gerechnet.</span></p>` : null}
 
@@ -126,14 +128,14 @@ export function KategorieFormular({ m, alt = null, nur = null, eingebettet = fal
     </label>`}
 
     ${k && !k.fest && !eingebettet ? html`<div class="kat-raus">
-      ${!imPlan ? html`<p class="leise-text"><b>Nicht im Plan.</b> Zum Wiederaufnehmen oben ein Budget eintragen und speichern.</p>`
+      ${!imPlan ? html`<p class="leise-text"><b>${kasse ? 'Wird nicht angeboten.' : 'Nicht im Plan.'}</b> ${kasse ? 'Zum Wiederaufnehmen oben „Beim Eintragen anbieten“ anhaken und speichern.' : 'Zum Wiederaufnehmen oben ein Budget eintragen und speichern.'}</p>`
         : rausFrage ? html`<div class="frage-zeile" role="alert">
-            <span>„${alt}“ aus dem Plan nehmen? Das Budget wird 0 € und die Kategorie wird beim Eintragen nicht mehr angeboten.
+            <span>${kasse ? `„${alt}“ beim Eintragen nicht mehr anbieten?` : `„${alt}“ aus dem Plan nehmen? Das Budget wird 0 € und die Kategorie wird beim Eintragen nicht mehr angeboten.`}
               ${k.typ !== 'Einnahme' && k.budget > 0 && m.planAktiv ? ` Der Puffer steigt um ${eur(k.budget)}.` : ''} Alte Buchungen behalten ihre Kategorie.</span>
             <button type="button" class="btn gefahr" disabled=${laeuft} onClick=${rausnehmen}>${laeuft ? 'Wird gespeichert …' : 'Rausnehmen'}</button>
             <button type="button" class="btn leise" disabled=${laeuft} onClick=${() => setRausFrage(false)}>Nein</button></div>`
         : html`<button type="button" class="btn leise breit gefahr-text" onClick=${() => { setRausFrage(true); requestAnimationFrame(() => { const f = document.querySelector('.kat-raus .frage-zeile'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); }}>
-            <${Icon} name="trash" size=${18} />Aus dem Plan nehmen</button>`}
+            <${Icon} name="trash" size=${18} />${kasse ? 'Nicht mehr anbieten' : 'Aus dem Plan nehmen'}</button>`}
     </div>` : null}
     ${k && k.fest && !eingebettet ? html`<p class="leise-text kat-raus">Das Budget kommt aus dem Blatt Raten. Wenn die letzte Rate bezahlt ist, fällt es von selbst weg.</p>` : null}
 
@@ -172,12 +174,12 @@ export function KategorienBlatt({ m }) {
   const gruppen = KAT_TYPEN.map((t) => ({ ...t, liste: liste.filter((k) => k.typ === t.id) })).filter((g) => g.liste.length);
   return html`<div class="kategorien-blatt">
     <button class="btn primaer breit" onClick=${() => oeffne({ art: 'katNeu', zurueck: 'kategorien' })}><${Icon} name="plus" size=${18} />Neue Kategorie</button>
-    <p class="leise-text">Antippen, um Budget, Wichtigkeit oder das Angebot beim Eintragen zu ändern. Namen bleiben fest, damit alte Buchungen ihre Kategorie behalten.</p>
+    <p class="leise-text">Antippen, um ${m.istUrlaub ? '' : 'Budget, Wichtigkeit oder '}das Angebot beim Eintragen zu ändern. Namen bleiben fest, damit alte Buchungen ihre Kategorie behalten.</p>
     ${gruppen.map((g) => html`<section class="kat-gruppe-liste">
-      <p class="gruppe-name"><span class=${'punkt f-' + PRIO_KLASSE[g.id]}></span>${g.id === 'Einnahme' ? 'Einnahmen' : PRIO_NAME[g.id] || g.text}</p>
+      <p class="gruppe-name"><span class=${'punkt f-' + PRIO_KLASSE[g.id]}></span>${m.istUrlaub ? (g.id === 'Einnahme' ? 'Einzahlungen' : 'Ausgaben') : g.id === 'Einnahme' ? 'Einnahmen' : PRIO_NAME[g.id] || g.text}</p>
       <ul>${g.liste.map((k) => html`<li><button class="kat-zeile-knopf" onClick=${() => oeffne({ art: 'katAendern', name: k.name, zurueck: 'kategorien' })}>
         <span class="kat-zeile-name">${k.name}${k.topf ? html` <small>Topf</small>` : null}${k.hinweis ? html`<small class="kat-zeile-hinweis">${k.hinweis}</small>` : null}</span>
-        <span class="kat-zeile-betrag">${k.budget ? eur0(k.budget) : '–'}${!k.budget && !k.formular && k.typ !== 'Einnahme' ? html`<small>nicht im Plan</small>` : k.formular ? null : html`<small>nicht im Formular</small>`}</span>
+        <span class="kat-zeile-betrag">${m.istUrlaub ? (k.formular ? '' : html`<small>nicht im Formular</small>`) : html`${k.budget ? eur0(k.budget) : '–'}${!k.budget && !k.formular && k.typ !== 'Einnahme' ? html`<small>nicht im Plan</small>` : k.formular ? null : html`<small>nicht im Formular</small>`}`}</span>
         <${Icon} name="chevron" size=${18} />
       </button></li>`)}</ul>
     </section>`)}

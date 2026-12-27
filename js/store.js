@@ -1,7 +1,7 @@
 // Zustand der App und alle Aktionen (laden, eintragen, abhaken, importieren …).
 import { useEffect, useState } from './lib.js';
 import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, ServerFehler } from './api.js';
-import { heuteIso, neueId, spielstand, eur, antwortVeraltet } from './logic.js';
+import { kontoArt, heuteIso, neueId, spielstand, eur, antwortVeraltet } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
 import { lokalAnlegen, lokalDaten, lokalLoeschen, lokalUid, lokalSicherung, lokalEinspielen, sicherungLesen } from './lokal.js';
@@ -124,7 +124,7 @@ let demoGefeiert = null;
 /** Name und Art des Kontos, wie die Tabelle sie meldet (ältere Server-Skripte melden nichts). */
 function kontoInfo(daten) {
   const k = (daten && daten.einstellungen && daten.einstellungen.konto) || {};
-  return { name: typeof k.name === 'string' ? k.name.trim().slice(0, 30) : '', art: k.art === 'haushalt' ? 'haushalt' : 'privat' };
+  return { name: typeof k.name === 'string' ? k.name.trim().slice(0, 30) : '', art: kontoArt(k.art) };
 }
 function kontenMerken(id, daten) {
   const info = kontoInfo(daten);
@@ -379,6 +379,7 @@ export const importieren = mitToast(async (daten) => {
 /** Nur den Kontostand laut Bank eintragen: Die Tabelle vergleicht ihn mit den Buchungen. */
 export const kontostandAbgleichen = mitToast(async (kontostand, uebernehmen = false) => {
   const info = await aktion('importieren', { zeilen: [], zusammen: [], regeln: [], kontostand, zugeordnet: 0, ...(uebernehmen ? { uebernehmen } : {}) });
+  if (typeof info.stand === 'number') { toast({ text: `Kontostand übernommen: ${eur(info.stand)}`, dauer: 5000 }); return; }
   if (info.angepasst) {
     toast({ text: `Kontostand übernommen. ${eur(Math.abs(info.angepasst))} ${info.angepasst < 0 ? 'weniger' : 'mehr'} als eingetragen.`, dauer: 6000 });
     return;

@@ -57,7 +57,7 @@ export function EintragBlatt({ m, vorgabe = {} }) {
   return html`<div class="eintrag">
     <div class="segment" role="radiogroup" aria-label="Wie bezahlt?">
       ${ARTEN.map((a) => html`<button role="radio" aria-checked=${art === a.id} class=${'segment-knopf' + (art === a.id ? ' an' : '')} onClick=${() => wahlArt(a.id)}>
-        <${Icon} name=${a.icon} size=${18} />${a.text}</button>`)}
+        <${Icon} name=${a.icon} size=${18} />${a.id === 'Einnahme' && m.istUrlaub ? 'Einzahlung' : a.text}</button>`)}
     </div>
 
     <label class=${'betrag-feld' + (fehltBetrag ? ' fehler' : '') + (art === 'Einnahme' ? ' einnahme' : '')}>
@@ -71,7 +71,7 @@ export function EintragBlatt({ m, vorgabe = {} }) {
     ${fehltBetrag ? html`<p class="feld-fehler" role="alert">Bitte einen Betrag eingeben, z. B. 12,50.</p>` : null}
 
     <div class="eintrag-abschnitt">
-      <p class="abschnitt-titel">${art === 'Einnahme' ? 'Woher?' : 'Wofür?'}</p>
+      <p class="abschnitt-titel">${art === 'Einnahme' ? (m.istUrlaub ? 'Von wem?' : 'Woher?') : 'Wofür?'}</p>
       <div class=${'kat-chips' + (fehltKategorie ? ' fehler' : '')} role="radiogroup" aria-label="Kategorie">
         ${liste.map((k) => html`<button role="radio" aria-checked=${kategorie === k.name} class=${'kat-chip' + (kategorie === k.name ? ' an' : '')} onClick=${() => wahlKategorie(k.name)}>
           <span class=${'kat-chip-punkt f-' + (PRIO_KLASSE[k.typ] || 'neutral')} aria-hidden="true"></span>
@@ -91,7 +91,7 @@ export function EintragBlatt({ m, vorgabe = {} }) {
     <div class="eintrag-abschnitt">
       <label class="feld">
         <span>Notiz <small>(optional)</small></span>
-        <input class="eingabe" maxlength="120" placeholder=${art === 'Einnahme' ? 'z. B. Kleinanzeigen' : 'z. B. Rewe, Tankstelle'} value=${notiz}
+        <input class="eingabe" maxlength="120" placeholder=${m.istUrlaub ? (art === 'Einnahme' ? 'z. B. Weihnachtsgeld' : 'z. B. Anzahlung Hotel') : art === 'Einnahme' ? 'z. B. Kleinanzeigen' : 'z. B. Rewe, Tankstelle'} value=${notiz}
           onInput=${(e) => setNotiz(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); speichern(); } }} />
       </label>
     </div>
@@ -319,7 +319,7 @@ export function ZuordnenBlatt({ m }) {
 // ------------------------------------------------------------------ Urlaubsziel
 
 export function ZielBlatt({ m }) {
-  const [text, setText] = useState(String(Math.round(m.urlaub.ziel || 1500)));
+  const [text, setText] = useState(m.istUrlaub && !m.urlaub.ziel ? '' : String(Math.round(m.urlaub.ziel || 1500)));
   const [laeuft, setLaeuft] = useState(false);
   const wert = betragAusEingabe(text);
   const ok = wert !== null && wert >= 50;
@@ -329,7 +329,7 @@ export function ZielBlatt({ m }) {
     try { await zielSetzen(Math.round(wert)); schliesse(); } catch (e) { setLaeuft(false); }
   };
   return html`<div class="ziel-blatt">
-    <p class="leise-text">Wie viel soll in der Urlaubskasse sein? Das Ziel steuert die Anzeige und die Prognose.</p>
+    <p class="leise-text">Wie viel soll in der Urlaubskasse sein? Das Ziel steuert die Anzeige und die Prognose.${m.istUrlaub ? ' Es gilt für euch beide.' : ''}</p>
     <label class="betrag-feld klein">
       <span class="sr-only">Urlaubsziel in Euro</span>
       <input class="betrag-eingabe" inputmode="decimal" value=${text} data-autofokus

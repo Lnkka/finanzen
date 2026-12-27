@@ -327,6 +327,15 @@ svg [class*="f-"] { fill: var(--f); }
 .held .neg { color: #fecaca; }
 .held-hinweis { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff; font-size: 13px; font-weight: 650; text-align: left; }
 .held-rechnung { min-height: 36px; margin-top: 12px; }
+.held-knoepfe { display: flex; gap: 10px; margin-top: 16px; }
+.held-knoepfe .btn { flex: 1; background: rgba(255, 255, 255, .16); color: #fff; border-color: transparent; }
+.held-knoepfe .btn:first-child { background: #fff; color: #0b4a5c; }
+.kassen-liste { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 14px; }
+.kassen-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline; }
+.kassen-liste li .balken { grid-column: 1 / -1; }
+.kassen-liste b { font-variant-numeric: tabular-nums; }
+.einzahlungen .leise-text { margin-top: 14px; }
+.einzahlungen .btn, .kasse-ziel { margin-top: 10px; }
 .held-hinweis:hover { background: rgba(255, 255, 255, .24); }
 .blatt-fuss .wirkung { margin-bottom: 10px; box-shadow: 0 -6px 16px -10px rgba(15, 35, 48, .25); }
 

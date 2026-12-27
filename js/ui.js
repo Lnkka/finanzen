@@ -175,7 +175,8 @@ export function konfetti(stark = 1) {
 }
 
 export function vibriere(ms = 12) {
-  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* nicht unterstützt */ }
+  // Vor der ersten Berührung erlaubt der Browser kein Vibrieren
+  try { if (navigator.vibrate && !(navigator.userActivation && !navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* nicht unterstützt */ }
 }
 
 /** Misst die Breite eines Elements (für Diagramme). */

@@ -198,11 +198,46 @@ export const ABZEICHEN = [
   { id: 'sparen100', name: 'Erste 100 €', text: '100 € in der Urlaubskasse.', icon: 'coin' },
   { id: 'sparen500', name: '500 € gespart', text: '500 € in der Urlaubskasse.', icon: 'coin' },
   { id: 'urlaub', name: 'Urlaubsreif', text: 'Urlaubsziel erreicht.', icon: 'sun' },
+  { id: 'team', name: 'Gemeinsam', text: 'Ihr habt beide eingezahlt.', icon: 'sparkles' },
   { id: 'rate', name: 'Rate erledigt', text: 'Eine Rate komplett abbezahlt.', icon: 'unlock' },
   { id: 'meister', name: 'Meister', text: 'Den Rang Meister erreicht.', icon: 'gear' }
 ];
 
-const NUR_PRIVAT = new Set(['sparen100', 'sparen500', 'urlaub']);
+/** Art des Kontos: privat (eigenes Geld mit Plan), haushalt (gemeinsam, mit Budgets) oder urlaub (gemeinsame Kasse mit Ziel). */
+export const kontoArt = (a) => (a === 'haushalt' || a === 'urlaub' ? a : 'privat');
+
+/** Abzeichen, die es bei einer Kontoart nicht gibt. */
+const OHNE_ABZEICHEN = {
+  privat: new Set(['team']),
+  haushalt: new Set(['sparen100', 'sparen500', 'urlaub', 'team']),
+  urlaub: new Set(['serie3', 'serie7', 'serie30', 'abschluss1', 'implan', 'eintrag100', 'rate'])
+};
+
+/**
+ * Gemeinsame Urlaubskasse seit Beginn: Einzahlungen und Ausgaben je Kategorie, Geld vor dem Einrichten (start)
+ * und der Schnitt der Einzahlungen aus den letzten (höchstens drei) vollen Monaten.
+ */
+export function urlaubskasse(d, { ausstehend = [], kontostand = 0 } = {}) {
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const summen = { ...(d.summen || {}) };
+  if (!d.summen) for (const b of d.buchungen || []) if (b.zaehlt === 'Ja') summen[b.kategorie || 'Unbekannt'] = (summen[b.kategorie || 'Unbekannt'] || 0) + zahlOder0(b.betrag);
+  for (const e of ausstehend) if (e.art !== 'Bar') summen[e.kategorie] = (summen[e.kategorie] || 0) + (e.art === 'Einnahme' ? 1 : -1) * e.betrag;
+  const typen = d.typen || {};
+  const angeboten = new Set((d.eingabe || []).filter((e) => e.typ === 'Einnahme' && /^Von /.test(e.kategorie)).map((e) => e.kategorie));
+  const ein = [], aus = [];
+  for (const name of new Set([...angeboten, ...Object.keys(summen)])) {
+    const s = r2(summen[name] || 0);
+    if (typen[name] === 'Einnahme' || angeboten.has(name)) { if (s || angeboten.has(name)) ein.push({ name, betrag: s }); }
+    else if (s) aus.push({ name, betrag: r2(-s) });
+  }
+  const sortiert = (l) => l.sort((a, b) => b.betrag - a.betrag);
+  const summeEin = r2(ein.reduce((s, x) => s + x.betrag, 0)), summeAus = r2(aus.reduce((s, x) => s + x.betrag, 0));
+  const monate = (d.verlauf || []).filter((v) => v.status === 'fertig');
+  const erster = monate.findIndex((v) => v.einnahmen > 0);
+  const letzte = erster < 0 ? [] : monate.slice(erster).slice(-3);
+  const proMonat = letzte.length ? r2(letzte.reduce((s, v) => s + v.einnahmen, 0) / letzte.length) : 0;
+  return { ein: sortiert(ein), aus: sortiert(aus), summeEin, summeAus, start: r2(kontostand - summeEin + summeAus), proMonat };
+}
 
 export function spielstand(d, heute, ausstehend = []) {
   const akt = Array.isArray(d.aktivitaet) ? d.aktivitaet : [];
@@ -218,7 +253,15 @@ export function spielstand(d, heute, ausstehend = []) {
   const kz = d.kz || {};
   const w = (k) => (kz[k] && typeof kz[k].w === 'number' ? kz[k].w : 0);
   const t = (k) => (kz[k] && kz[k].t) || '';
-  const urlaub = w('urlaubskasse');
+  const art = kontoArt(((d.einstellungen || {}).konto || {}).art);
+  // Gemeinsame Urlaubskasse: Was eingezahlt wurde, zählt auch dann noch, wenn es im Urlaub ausgegeben ist
+  let urlaub = w('urlaubskasse'), team = 0;
+  if (art === 'urlaub') {
+    const stand = w('kontostand') + ausstehend.reduce((x, e) => x + (e.art === 'Bar' ? 0 : e.art === 'Einnahme' ? e.betrag : -e.betrag), 0);
+    const k = urlaubskasse(d, { ausstehend, kontostand: stand });
+    urlaub = Math.max(stand, k.start + k.summeEin);
+    team = k.ein.filter((x) => /^Von /.test(x.name) && x.betrag > 0).length;
+  }
   const ziel = w('urlaub_ziel');
   const eintraege = anzahl('eintrag') + ausstehend.length;
   const abgleich = (d.einstellungen && d.einstellungen.abgleichDatum) || t('abgleich_datum');
@@ -238,11 +281,11 @@ export function spielstand(d, heute, ausstehend = []) {
     sparen100: [Math.min(urlaub, 100), 100],
     sparen500: [Math.min(urlaub, 500), 500],
     urlaub: [ziel > 0 ? Math.min(urlaub, ziel) : 0, ziel > 0 ? ziel : 1],
+    team: [Math.min(team, 2), 2],
     rate: [(d.raten || []).some((x) => x.ende && x.ende < heute) ? 1 : 0, 1],
     meister: [Math.min(xp, 1500), 1500]
   };
-  const haushalt = !!(d.einstellungen && d.einstellungen.konto && d.einstellungen.konto.art === 'haushalt');
-  const abzeichen = ABZEICHEN.filter((a) => !(haushalt && NUR_PRIVAT.has(a.id))).map((a) => {
+  const abzeichen = ABZEICHEN.filter((a) => !OHNE_ABZEICHEN[art].has(a.id)).map((a) => {
     const [ist, soll] = status[a.id];
     return { ...a, erreicht: ist >= soll && soll > 0, fortschritt: soll > 0 ? Math.max(0, Math.min(1, ist / soll)) : 0, ist, soll };
   });
@@ -264,10 +307,11 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const t = (k) => (kz[k] && kz[k].t) || '';
   const einst = d.einstellungen || {};
   const S = einst.stichtag || 23;
-  // Konto: Name, Art (privat oder haushalt) und die Einnahme, mit der ein neuer Monat beginnt
+  // Konto: Name, Art (privat, haushalt oder urlaub) und die Einnahme, mit der ein neuer Monat beginnt
   const kontoRoh = einst.konto || {};
-  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoRoh.art === 'haushalt' ? 'haushalt' : 'privat', ...(kontoRoh.lokal === true ? { lokal: true, sicherung: kontoRoh.sicherung || '' } : {}) };
-  const hatUrlaub = konto.art !== 'haushalt';
+  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoArt(kontoRoh.art), ...(kontoRoh.lokal === true ? { lokal: true, sicherung: kontoRoh.sicherung || '' } : {}) };
+  const hatUrlaub = konto.art === 'privat'; // eigene Urlaubskasse als Teil des Plans
+  const istUrlaub = konto.art === 'urlaub'; // das ganze Konto ist die Urlaubskasse
   const startKat = typeof kontoRoh.startEinnahme === 'string' ? kontoRoh.startEinnahme : START_EINNAHME;
   const vorabRoh = kontoRoh.vorab;
   const vorab = vorabRoh && typeof vorabRoh.kat === 'string' && vorabRoh.kat ? { kat: vorabRoh.kat, ab: Number(vorabRoh.ab) || 15 } : null;
@@ -352,14 +396,18 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const urlaubOffen = planAktiv && hatUrlaub ? Math.max(0, Math.round((urlaubFest - w('urlaub_ist')) * 100) / 100) : 0;
   const katHaushalt = hatUrlaub && planAktiv ? kategorien.find((k) => k.kategorie === 'Haushalt' && k.typ === 'Muss') : null;
   const haushaltOffen = katHaushalt ? Math.max(0, katHaushalt.rest) : 0;
-  const termine = termineBauen({ kz: d.kz || {}, heute, monatEnde: planAktiv ? monatEnde : null, vorabEingang, urlaubOffen, haushaltOffen, hatUrlaub });
-  const abschluss = abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand });
+  const termine = istUrlaub ? [] : termineBauen({ kz: d.kz || {}, heute, monatEnde: planAktiv ? monatEnde : null, vorabEingang, urlaubOffen, haushaltOffen, hatUrlaub });
+  const abschluss = istUrlaub ? null : abschlussFaellig(d, { heute, monatStart, monatEnde, kontostand });
 
   // Urlaubskasse und Prognose
-  const urlaubStand = w('urlaubskasse');
+  const kasse = istUrlaub ? urlaubskasse(d, { ausstehend, kontostand }) : null;
+  const urlaubStand = istUrlaub ? Math.round(kontostand * 100) / 100 : w('urlaubskasse');
   const urlaubZiel = w('urlaub_ziel') || einst.urlaubsziel || 0;
   let prognose = null;
-  if (urlaubZiel > 0 && urlaubStand < urlaubZiel) {
+  if (istUrlaub) {
+    const monate = kasse.proMonat > 0 ? Math.ceil((urlaubZiel - urlaubStand) / kasse.proMonat) : 0;
+    if (monate > 0 && monate <= 60) prognose = plusMonate(monatStart, monate);
+  } else if (urlaubZiel > 0 && urlaubStand < urlaubZiel) {
     let summe = urlaubStand;
     for (const r of (d.urlaubsplan || [])) {
       if (r.monat < monatStart) continue;
@@ -369,7 +417,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   }
 
   return {
-    heute, monatStart, monatBeginn, beginn, monatEnde, tageRest, tageGesamt, planAktiv, S, konto, hatUrlaub, startKat, vorab,
+    heute, monatStart, monatBeginn, beginn, monatEnde, tageRest, tageGesamt, planAktiv, S, konto, hatUrlaub, istUrlaub, kasse, startKat, vorab,
     kontostand: Math.round(kontostand * 100) / 100, frei: Math.round(frei * 100) / 100, einnahmen, einkommen, ausgaben,
     abgleichText: t('kontostand_bank'), offene, letzteBank: (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || null, unbekannt: (d.unbekannt || []).length || w('unbekannt'),
     kategorien, gruppen, alltag, prioritaeten, buchungen, hinweise, termine, abschluss, spiel,
@@ -378,10 +426,19 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
     budget: monatsBudget({ kategorien, eingabe: d.eingabe, einnahmenErw, urlaub: hatUrlaub ? Math.max(w('urlaub_ist'), urlaubFest) : 0 }),
     strich: untermStrich({ kategorien, einnahmen, einnahmenPlan: einnahmenErw, urlaubIst: w('urlaub_ist'), urlaubFest: hatUrlaub ? urlaubFest : 0,
       verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend') }),
-    urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.min(1, urlaubStand / urlaubZiel) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
-    abschlussListe: d.abschluss || [], raten: d.raten || [], toepfe: d.toepfe || [], verlauf: (d.verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend'),
+    urlaub: { stand: urlaubStand, ziel: urlaubZiel, anteil: urlaubZiel > 0 ? Math.max(0, Math.min(1, urlaubStand / urlaubZiel)) : 0, prognose, plan: d.urlaubsplan || [], grund: einst.urlaubGrund || 0 },
+    abschlussListe: d.abschluss || [], raten: istUrlaub ? [] : d.raten || [], toepfe: istUrlaub ? [] : d.toepfe || [], verlauf: verlaufZeigen(d.verlauf, istUrlaub),
     eingabe: d.eingabe || [], typen: d.typen || {}, katListe: d.katListe || null, unbekanntListe: d.unbekannt || [], tabelleUrl: d.tabelleUrl || '', stand: d.stand || ''
   };
+}
+
+/** Monate für den Verlauf. Beim Urlaubskonto ohne die leeren Monate vor der ersten Buchung. */
+function verlaufZeigen(verlauf, istUrlaub) {
+  const liste = (verlauf || []).filter((v) => v.status === 'fertig' || v.status === 'laufend');
+  if (!istUrlaub) return liste;
+  const erster = liste.findIndex((v) => v.einnahmen || v.ausgaben);
+  // Hier gibt es kein Muss, Wichtig oder Wunsch, nur Ausgaben
+  return (erster < 0 ? liste.slice(-1) : liste.slice(erster)).map((v) => ({ ...v, muss: 0, wichtig: 0, wunsch: v.ausgaben }));
 }
 
 /**
@@ -576,8 +633,11 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
   const abgleich = (kz.kontostand_bank && kz.kontostand_bank.t) || '';
   const abgleichAm = (kz.abgleich_datum && kz.abgleich_datum.t) || '';
   const letzteBank = (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || '';
+  const kontoAng = (d.einstellungen && d.einstellungen.konto) || {};
+  // Von Hand gepflegt (ohne Kontoauszug): nichts zu vergleichen, eigene Einträge warten auch nicht auf die Bank
+  const vonHand = !letzteBank && (kontoAng.lokal || kontoAng.art === 'urlaub');
   // Kamen nach dem letzten Abgleich Buchungen dazu, ist eine Differenz normal: dann fehlt nur der neue Kontostand
-  if (abgleich && !abgleich.startsWith('stimmt') && abgleichAm && letzteBank > abgleichAm) {
+  if (vonHand) { /* nichts */ } else if (abgleich && !abgleich.startsWith('stimmt') && abgleichAm && letzteBank > abgleichAm) {
     out.push({ ton: 'info', text: `Seit dem letzten Abgleich am ${datumKurz(abgleichAm)} kamen Buchungen dazu. Trag den Kontostand aus der Bank-App ein.`, ziel: 'import' });
   } else if (abgleich && !abgleich.startsWith('stimmt')) out.push({ ton: 'warn', text: `Kontostand passt nicht zur Bank (${abgleich.replace('Differenz zur Bank: ', 'Differenz ')}). Fehlt eine Buchung?`, ziel: 'import' });
   // Eigene Einträge, zu denen es keine Bankbuchung gab, obwohl der Kontoauszug den Zeitraum abdeckt: Betrag vertippt?
@@ -586,11 +646,10 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
     out.push({ ton: 'warn', text: `Dein Eintrag „${b.zweck || b.kategorie}“ (${eur(Math.abs(b.betrag))}, ${datumKurz(b.datum)}) steht nicht im Kontoauszug. War der Betrag anders, zählt er jetzt doppelt: dann hier löschen.`, buchung: b.id });
   }
   offene -= ohneBank.length;
-  const kontoAng = (d.einstellungen && d.einstellungen.konto) || {};
   if (kontoAng.lokal && buchungen.length >= 10 && (!kontoAng.sicherung || tageZwischen(kontoAng.sicherung, heute) > 30)) {
     out.push({ ton: 'info', text: `Dieses Konto liegt nur auf diesem Gerät. ${kontoAng.sicherung ? `Letzte Sicherung: ${datum(kontoAng.sicherung)}.` : 'Es gibt noch keine Sicherung.'} Jetzt sichern?`, blatt: 'sicherung' });
   }
-  if (offene > 0 && (letzteBank || !kontoAng.lokal)) out.push({ ton: 'info', text: `${offene === 1 ? 'Ein eigener Eintrag wartet' : offene + ' eigene Einträge warten'} auf die Bankbuchung. Der nächste Import führt sie zusammen.`, ziel: 'buchungen' });
+  if (offene > 0 && !vonHand) out.push({ ton: 'info', text: `${offene === 1 ? 'Ein eigener Eintrag wartet' : offene + ' eigene Einträge warten'} auf die Bankbuchung. Der nächste Import führt sie zusammen.`, ziel: 'buchungen' });
   return out;
 }
 

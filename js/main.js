@@ -38,8 +38,8 @@ function Navigation({ route, m }) {
   const aktiv = UNTER[route] || route;
   const knopf = (n) => html`<a href=${'#' + n.id} class=${'nav-knopf' + (aktiv === n.id ? ' an' : '')} aria-current=${aktiv === n.id ? 'page' : undefined}
     onClick=${(e) => { e.preventDefault(); navigiere(n.id); }}>
-    <span class="nav-icon"><${Icon} name=${n.icon} size=${23} />${n.id === 'ziele' && m && !m.spiel.serie.heuteDabei ? html`<i class="nav-punkt" aria-label="heute noch offen"></i>` : null}</span>
-    <span class="nav-text">${n.text}</span></a>`;
+    <span class="nav-icon"><${Icon} name=${n.icon} size=${23} />${n.id === 'ziele' && m && !m.istUrlaub && !m.spiel.serie.heuteDabei ? html`<i class="nav-punkt" aria-label="heute noch offen"></i>` : null}</span>
+    <span class="nav-text">${n.id === 'budget' && m && m.istUrlaub ? 'Kasse' : n.text}</span></a>`;
   return html`<nav class="navigation" aria-label="Hauptmenü">
     <div class="nav-marke"><${Logo} groesse=${34} /><b>Finanzen</b></div>
     ${knopf(HAUPT[0])}${knopf(HAUPT[1])}
@@ -81,7 +81,7 @@ function KontoReiter() {
   return html`<div class="konto-leiste"><div class="konto-reiter" role="tablist" aria-label="Konto">
     ${z.konten.map((k, i) => html`<button role="tab" aria-selected=${k.id === z.konto} tabindex=${k.id === z.konto ? 0 : -1}
       class=${'konto-knopf' + (k.id === z.konto ? ' an' : '')} onClick=${() => kontoWechseln(k.id)} onKeyDown=${(e) => taste(e, i)}>
-      <${Icon} name=${k.art === 'haushalt' ? 'home' : 'wallet'} size=${16} /><span>${kontoName(k, i)}</span></button>`)}
+      <${Icon} name=${k.art === 'haushalt' ? 'home' : k.art === 'urlaub' ? 'suitcase' : 'wallet'} size=${16} /><span>${kontoName(k, i)}</span></button>`)}
   </div>
   ${z.daten ? html`<button class="konto-plus" onClick=${() => oeffne('kontoNeu')} aria-label="Eigenes Konto anlegen" title="Eigenes Konto anlegen"><${Icon} name="plus" size=${20} /></button>` : null}</div>`;
 }

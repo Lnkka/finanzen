@@ -1,6 +1,7 @@
 // Testumgebung: liefert die App unter /finanzen-app/ aus (wie GitHub Pages) und spielt auf einem
 // zweiten Port den Google-Server nach: POST → 302 → GET mit CORS, dahinter das echte Code.gs.
 // Aufruf: node tests/dev-server.mjs [appPort] [apiPort]
+import { urlaubskonto } from './urlaub-vorlage.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { Tabelle, ladeServer, formatDate } from './gas-mock.mjs';
 import { nachrechnen } from './nachrechnen.mjs';
 
 const wurzel = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const APP = Number(process.argv[2] || 8080), API = Number(process.argv[3] || 8081), API2 = Number(process.argv[4] || 0);
+const APP = Number(process.argv[2] || 8080), API = Number(process.argv[3] || 8081), API2 = Number(process.argv[4] || 0), API3 = Number(process.argv[5] || 0);
 const app = { swZusatz: '' };
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.gs': 'text/plain; charset=utf-8' };
@@ -37,7 +38,7 @@ let tab, srv;
 function neuAufsetzen() {
   const fix = JSON.parse(JSON.stringify(FIX));
   if (anpassen) anpassen(fix);
-  tab = new Tabelle(fix, ID + (anpassen ? '2' : ''));
+  tab = new Tabelle(fix, ID + (anpassen ? String(API) : ''));
   nachrechnen(tab, heute());
   srv = ladeServer({ codePfad: path.join(wurzel, 'apps-script/Code.gs'), tabelle: tab, jetzt: () => Date.now(), beiFlush: () => nachrechnen(tab, heute()) });
 }
@@ -112,3 +113,5 @@ if (API2) {
     e[14] = ['Einnahme, mit der der Monat beginnt', ''];
   });
 }
+// Drittes Konto: gemeinsames Urlaubskonto, noch leer
+if (API3) apiStarten(API3, urlaubskonto);

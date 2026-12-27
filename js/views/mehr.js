@@ -32,7 +32,7 @@ export function Mehr({ m }) {
         <ul>
           <${Eintrag} icon="list" titel="Alle Buchungen" text="Suchen, filtern, Kategorie ändern" onClick=${() => navigiere('buchungen')} />
           <${Eintrag} icon="chart" titel="Verlauf" text="Einnahmen und Ausgaben je Monat" onClick=${() => navigiere('verlauf')} />
-          <${Eintrag} icon="scale" titel="Kauf-Check" text="Kann ich mir das gerade leisten?" onClick=${() => oeffne('kaufcheck')} />
+          ${m.istUrlaub ? null : html`<${Eintrag} icon="scale" titel="Kauf-Check" text="Kann ich mir das gerade leisten?" onClick=${() => oeffne('kaufcheck')} />`}
           ${m.unbekanntListe.length ? html`<${Eintrag} icon="help" titel="Buchungen zuordnen" text=${`${m.unbekanntListe.length} ohne Kategorie`} onClick=${() => oeffne('zuordnen')}
             extra=${html`<${Pill} ton="warn" klein>${m.unbekanntListe.length}</${Pill}>`} />` : null}
         </ul>
@@ -41,9 +41,9 @@ export function Mehr({ m }) {
         <h2 class="karten-titel">Pflegen</h2>
         <ul>
           <${Eintrag} icon="upload" titel="Kontoauszug importieren" text="CSV-Export der Bank, etwa einmal im Monat" onClick=${() => navigiere('import')} />
-          <${Eintrag} icon="grid" titel="Kategorien und Budgets" text="Neue Kategorie anlegen, Budgets ändern" onClick=${() => oeffne('kategorien')} />
-          ${m.hatUrlaub ? html`<${Eintrag} icon="target" titel="Urlaubsziel ändern" text=${`Aktuell ${eur0(m.urlaub.ziel)}`} onClick=${() => oeffne('ziel')} />` : null}
-          ${m.tabelleUrl ? html`<${Eintrag} icon="table" titel="Tabelle öffnen" text="Budgets, Kategorien, Regeln und Raten bearbeiten" href=${m.tabelleUrl} />` : null}
+          <${Eintrag} icon="grid" titel=${m.istUrlaub ? "Kategorien" : "Kategorien und Budgets"} text=${m.istUrlaub ? "Neue Kategorie anlegen oder ändern" : "Neue Kategorie anlegen, Budgets ändern"} onClick=${() => oeffne('kategorien')} />
+          ${m.hatUrlaub || m.istUrlaub ? html`<${Eintrag} icon="target" titel=${m.urlaub.ziel > 0 ? 'Urlaubsziel ändern' : 'Urlaubsziel festlegen'} text=${m.urlaub.ziel > 0 ? `Aktuell ${eur0(m.urlaub.ziel)}` : 'Wie viel wollt ihr sparen?'} onClick=${() => oeffne('ziel')} />` : null}
+          ${m.tabelleUrl ? html`<${Eintrag} icon="table" titel="Tabelle öffnen" text=${m.istUrlaub ? "Kategorien und Regeln bearbeiten" : "Budgets, Kategorien, Regeln und Raten bearbeiten"} href=${m.tabelleUrl} />` : null}
         </ul>
       </section>
       <section class="karte menue">
@@ -52,7 +52,7 @@ export function Mehr({ m }) {
           ${lokal ? html`<${Eintrag} icon="settings" titel="Konto einstellen" text="Name, Monatsbeginn, Sparbetrag" onClick=${() => oeffne('kontoEinstellen')} />
           <${Eintrag} icon="install" titel="Sichern und umziehen" text=${m.konto.sicherung ? `Letzte Sicherung: ${datum(m.konto.sicherung)}` : 'Noch keine Sicherung'} onClick=${() => oeffne('sicherung')} />` : null}
           ${!demo ? html`<${Eintrag} icon="wallet" titel="Eigenes Konto anlegen" text="Nur auf diesem Gerät, für niemanden sonst sichtbar" onClick=${() => oeffne('kontoNeu')} />` : null}
-          ${!demo && !lokal ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text="Handy oder PC per QR-Code dazunehmen" onClick=${() => oeffne('geraet')} />` : null}
+          ${!demo && !lokal ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text=${m.istUrlaub ? "QR-Code für das andere Handy, zeigt nur dieses Konto" : "Handy oder PC per QR-Code dazunehmen"} onClick=${() => oeffne('geraet')} />` : null}
           ${!demo ? html`<${Eintrag} icon="plus" titel="Weiteres Konto verbinden" text="Zum Beispiel das Haushaltskonto, als eigener Reiter" onClick=${() => oeffne('konto')} />` : null}
           ${!installiert ? html`<${Eintrag} icon="install" titel="Als App installieren" text="Eigenes Symbol, startet ohne Browserleiste" onClick=${() => oeffne('installieren')} />` : null}
           <${Eintrag} icon="refresh" titel="Jetzt aktualisieren" text=${m.stand ? `Stand: ${datum(m.stand.slice(0, 10))}, ${m.stand.slice(11, 16)} Uhr` : ''} onClick=${() => laden()} />
@@ -146,10 +146,11 @@ export function Verlauf({ m }) {
   const plus = fertigeMonate.filter((v) => v.ergebnis >= 0).length;
   const abschluss = new Map(m.abschlussListe.map((a) => [a.monat, a]));
   return html`<div class="seite">
-    <${Seitenkopf} titel="Verlauf" unter="Einnahmen und Ausgaben je Budgetmonat" zurueck="mehr" />
+    <${Seitenkopf} titel="Verlauf" unter=${m.istUrlaub ? 'Einzahlungen und Ausgaben je Monat' : 'Einnahmen und Ausgaben je Budgetmonat'} zurueck="mehr" />
     <section class="karte">
       <div class="legende-reihe">
-        <span><i class="f-muss"></i>Muss</span><span><i class="f-wichtig"></i>Wichtig</span><span><i class="f-wunsch"></i>Wunsch</span><span><i class="strich"></i>Einnahmen</span>
+        ${m.istUrlaub ? html`<span><i class="f-wunsch"></i>Ausgaben</span><span><i class="strich"></i>Einzahlungen</span>`
+          : html`<span><i class="f-muss"></i>Muss</span><span><i class="f-wichtig"></i>Wichtig</span><span><i class="f-wunsch"></i>Wunsch</span><span><i class="strich"></i>Einnahmen</span>`}
       </div>
       <${VerlaufChart} verlauf=${m.verlauf} />
       <p class="leise-text">Tippe auf eine Säule für die Zahlen. Die Zahl über der Säule ist das Ergebnis des Monats.</p>
@@ -236,12 +237,15 @@ export function HilfeBlatt({ m }) {
   return html`<div class="hilfe">
     ${m.hatUrlaub ? html`<details open><summary>Was heißt „Unterm Strich jetzt noch da“?</summary>
       <p>Vom Einkommen gehen zuerst die festen Kosten, die Rücklagen für Töpfe und die Urlaubskasse ab. Das ist dein Budget im Monat. Was du davon schon ausgegeben hast, wird abgezogen, der Rest ist jetzt noch da. Bar-Einträge ändern die Zahl nicht, denn Bargeld zählt schon beim Abheben.</p></details>` : null}
-    <details open=${!m.hatUrlaub}><summary>Was heißt „Heute drin“?</summary>
+    ${m.istUrlaub ? html`<details open><summary>Wie funktioniert die gemeinsame Kasse?</summary>
+      <p>Jede Einzahlung und jede Ausgabe tragt ihr ein oder lest sie mit dem Kontoauszug ein. Alle, die mit diesem Konto verbunden sind, sehen und ändern dasselbe. Eure anderen Konten sieht man hier nicht.</p></details>
+    <details><summary>Wie stimmt der Stand mit der Bank überein?</summary>
+      <p>Unter Kontoauszug importieren kannst du den Kontostand aus der Bank-App eintragen. Solange kein Kontoauszug eingelesen ist, übernimmt die App diese Zahl. Danach vergleicht sie nur noch und meldet Unterschiede.</p></details>` : html`<details open=${!m.hatUrlaub}><summary>Was heißt „Heute drin“?</summary>
       <p>Das Geld für den Alltag (Lebensmittel, Dampfen, Essen gehen, Shopping und alles andere, was du unterwegs einträgst), das bis zum Ende des Budgetmonats noch übrig ist, geteilt durch die restlichen Tage. Fixkosten und Töpfe sind schon abgezogen.</p></details>
     ${m.S > 1 ? html`<details><summary>Warum geht der Monat vom ${m.S}. bis zum ${m.S - 1}.?</summary>
       <p>Weil dein Geld um den ${m.S}. kommt. So gehört jede Ausgabe zu dem Geld, von dem sie bezahlt wird. Der Monat heißt nach dem Kalendermonat, in dem er überwiegend liegt.</p></details>` : null}
     <details><summary>Was ist der Puffer im Plan?</summary>
-      <p>Was vom Einkommen übrig bleibt, wenn alle Budgets, Töpfe und die Urlaubskasse eingeplant sind. Gibst du in einer Kategorie mehr aus als geplant, schrumpft der Puffer.</p></details>
+      <p>Was vom Einkommen übrig bleibt, wenn alle Budgets, Töpfe und die Urlaubskasse eingeplant sind. Gibst du in einer Kategorie mehr aus als geplant, schrumpft der Puffer.</p></details>`}
     <details><summary>Karte, Bar, Einnahme: Was ist der Unterschied?</summary>
       <p><b>Karte:</b> zählt sofort im Budget und wird beim nächsten Kontoauszug mit der Bankbuchung verbunden, damit nichts doppelt zählt.</p>
       <p><b>Bar:</b> das Geld ist schon als Bargeld-Abhebung verbucht. Der Eintrag zeigt nur, wofür das Bargeld draufgeht.</p>

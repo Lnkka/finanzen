@@ -1,4 +1,5 @@
 // Startbildschirm: das Wichtigste für heute.
+import { UrlaubHeld, Einzahlungen } from './urlaub.js';
 import { html, useState } from '../lib.js';
 import { oeffne, navigiere, abhaken, abschliessen, zustand } from '../store.js';
 import { Icon, Balken, Zahl } from '../ui.js';
@@ -14,15 +15,18 @@ export function Start({ m }) {
         <h1>${datumLang(m.heute)}</h1>
       </div>
       <div class="kopf-chips">
-        <button class=${'chip chip-serie' + (sp.serie.heuteDabei ? ' an' : '')} onClick=${() => navigiere('ziele')} aria-label=${`Pflege-Serie: ${sp.serie.tage} Tage`}>
+        ${m.istUrlaub ? null : html`<button class=${'chip chip-serie' + (sp.serie.heuteDabei ? ' an' : '')} onClick=${() => navigiere('ziele')} aria-label=${`Pflege-Serie: ${sp.serie.tage} Tage`}>
           <${Icon} name="flame" size=${17} /><b>${sp.serie.tage}</b>
-        </button>
+        </button>`}
         <button class="chip chip-rang" onClick=${() => navigiere('ziele')} aria-label=${`Rang ${sp.rang.name} mit ${sp.xp} Punkten`}>
           <${Icon} name="gear" size=${17} /><b>${sp.rang.name}</b>
         </button>
       </div>
     </header>
-    <div class="start-raster">
+    ${m.istUrlaub ? html`<div class="start-raster">
+      <div class="start-haupt"><${UrlaubHeld} m=${m} /><${Einzahlungen} m=${m} /></div>
+      <div class="start-seite">${m.hinweise.length ? html`<${Hinweise} m=${m} />` : null}<${Zuletzt} m=${m} /></div>
+    </div>` : html`<div class="start-raster">
       <div class="start-haupt">
         ${m.hatUrlaub && m.planAktiv ? html`<${HeldBudget} m=${m} />` : html`<${Held} m=${m} />`}
         <${Mission} m=${m} />
@@ -35,7 +39,7 @@ export function Start({ m }) {
         <${Termine} m=${m} />
         <${Zuletzt} m=${m} />
       </div>
-    </div>
+    </div>`}
   </div>`;
 }
 

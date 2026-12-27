@@ -5,13 +5,14 @@ import { Icon, Ring, Balken, Pill } from '../ui.js';
 import { Zahnrad, Stempelkarte, PlanChart } from '../charts.js';
 import { eur, eur0, zahl, monatLang, datum, PUNKTE_INFO, RAENGE } from '../logic.js';
 import { Seitenkopf } from './teile.js';
+import { prognoseText } from './urlaub.js';
 
 export function Ziele({ m }) {
   const sp = m.spiel;
   const [punkteOffen, setPunkteOffen] = useState(false);
   const erreicht = sp.abzeichen.filter((a) => a.erreicht).length;
   return html`<div class="seite">
-    <${Seitenkopf} titel="Ziele" unter=${m.hatUrlaub ? "Pflege lohnt sich: Punkte, Ränge und dein Urlaub" : "Pflege lohnt sich: Punkte, Ränge und Abzeichen"} />
+    <${Seitenkopf} titel="Ziele" unter=${m.istUrlaub ? "Punkte, Abzeichen und euer Urlaub" : m.hatUrlaub ? "Pflege lohnt sich: Punkte, Ränge und dein Urlaub" : "Pflege lohnt sich: Punkte, Ränge und Abzeichen"} />
     <div class="raster-2">
       <section class="karte rang-karte">
         <${Zahnrad} stufe=${sp.rang.stufe} groesse=${92} />
@@ -31,7 +32,7 @@ export function Ziele({ m }) {
         </div>` : null}
       </section>
 
-      <section class="karte serie-karte">
+      ${m.istUrlaub ? null : html`<section class="karte serie-karte">
         <div class="serie-kopf">
           <div class=${'serie-flamme' + (sp.serie.heuteDabei ? ' an' : '')}><${Icon} name="flame" size=${30} /></div>
           <div>
@@ -41,10 +42,10 @@ export function Ziele({ m }) {
           </div>
         </div>
         <${Stempelkarte} kalender=${sp.kalender} />
-      </section>
+      </section>`}
     </div>
 
-    ${m.hatUrlaub ? html`<section class="karte urlaub-karte">
+    ${m.hatUrlaub || m.istUrlaub ? html`<section class="karte urlaub-karte">
       <div class="urlaub-kopf">
         <${Ring} anteil=${m.urlaub.anteil} groesse=${132} dicke=${13} ton="sun" label=${`Urlaubskasse zu ${Math.round(m.urlaub.anteil * 100)} Prozent gefüllt`}>
           <${Icon} name="suitcase" size=${26} />
@@ -52,16 +53,16 @@ export function Ziele({ m }) {
         </${Ring}>
         <div class="urlaub-text">
           <span class="ueberzeile">Urlaubskasse</span>
-          <h2>${eur(m.urlaub.stand)} <small>von ${eur0(m.urlaub.ziel)}</small></h2>
-          <p class="leise-text">${m.urlaub.stand >= m.urlaub.ziel && m.urlaub.ziel > 0 ? 'Ziel erreicht. Ab in den Urlaub!'
+          <h2>${eur(m.urlaub.stand)}${m.urlaub.ziel > 0 ? html` <small>von ${eur0(m.urlaub.ziel)}</small>` : null}</h2>
+          <p class="leise-text">${m.istUrlaub ? prognoseText(m) : m.urlaub.stand >= m.urlaub.ziel && m.urlaub.ziel > 0 ? 'Ziel erreicht. Ab in den Urlaub!'
             : m.urlaub.prognose ? html`Nach Plan erreichst du dein Ziel <b>Ende ${monatLang(m.urlaub.prognose)}</b>. Jeder Euro Überschuss beim Monatsabschluss bringt dich schneller hin.`
               : 'Mit dem aktuellen Plan wird das Ziel in den nächsten zwei Jahren nicht erreicht.'}</p>
-          <button class="btn klein" onClick=${() => oeffne('ziel')}><${Icon} name="target" size=${16} />Ziel ändern</button>
+          <button class="btn klein" onClick=${() => oeffne('ziel')}><${Icon} name="target" size=${16} />${m.urlaub.ziel > 0 ? 'Ziel ändern' : 'Ziel festlegen'}</button>
         </div>
       </div>
-      <${PlanChart} plan=${m.urlaub.plan} ziel=${m.urlaub.ziel} stand=${m.urlaub.stand} monatStart=${m.monatStart}
+      ${m.istUrlaub ? null : html`<${PlanChart} plan=${m.urlaub.plan} ziel=${m.urlaub.ziel} stand=${m.urlaub.stand} monatStart=${m.monatStart}
         urlaubIst=${(m.kategorien.find((k) => k.typ === 'Sparen') || {}).ist || 0} />
-      <p class="leise-text">Linie: Stand der Urlaubskasse, wenn du jeden Monat den festen Betrag überweist. Punkte: Eine Rate endet, ab dann geht ihr Betrag zusätzlich in die Urlaubskasse.</p>
+      <p class="leise-text">Linie: Stand der Urlaubskasse, wenn du jeden Monat den festen Betrag überweist. Punkte: Eine Rate endet, ab dann geht ihr Betrag zusätzlich in die Urlaubskasse.</p>`}
     </section>` : null}
 
     <section class="karte">

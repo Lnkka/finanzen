@@ -5,11 +5,16 @@ import { katAenderbar } from './kategorien.js';
 import { Icon, Balken, Pill } from '../ui.js';
 import { Stapel } from '../charts.js';
 import { eur, eur0, prozent, monatLang, datumKurz, plusTage } from '../logic.js';
+import { Kasse } from './urlaub.js';
 import { Seitenkopf, monatsZeitraum, PRIO_KLASSE } from './teile.js';
 
 const STATUS_TEXT = { 'drüber': 'drüber', ungeplant: 'ungeplant', knapp: 'knapp', erreicht: 'ausgeschöpft', 'im Rahmen': 'im Rahmen', Topf: 'Topf', 'überwiesen': 'überwiesen', 'noch offen': 'noch offen', zuordnen: 'zuordnen' };
 
 export function Budget({ m }) {
+  return m.istUrlaub ? html`<${Kasse} m=${m} />` : html`<${MonatsBudget} m=${m} />`;
+}
+
+function MonatsBudget({ m }) {
   return html`<div class="seite">
     <${Seitenkopf} titel="Budget" unter=${`${monatsZeitraum(m)} · noch ${m.tageRest} ${m.tageRest === 1 ? 'Tag' : 'Tage'}`} />
     <div class="kennzahlen">

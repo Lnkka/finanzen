@@ -13,6 +13,7 @@ function KontostandFeld({ m, vorgabe = null }) {
   const wert = text.trim() ? zahlAusEingabe(text) : null;
   const falsch = text.trim() !== '' && wert === null;
   // Konto nur auf diesem Gerät: Eine Differenz lässt sich übernehmen, wenn man die fehlende Buchung nicht findet
+  const vonHand = m.istUrlaub && !m.letzteBank; // der genannte Stand wird übernommen, nicht verglichen
   const abweichend = m.konto.lokal && !!m.abgleichText && !m.abgleichText.startsWith('stimmt');
   const speichern = async (e, uebernehmen = false) => {
     e.preventDefault();
@@ -21,11 +22,11 @@ function KontostandFeld({ m, vorgabe = null }) {
     try { await kontostandAbgleichen(wert, uebernehmen); setText(''); } catch (x) { /* Hinweis kommt als Toast */ } finally { setLaeuft(false); }
   };
   return html`<section class="karte kontostand-karte">
-    <h2 class="karten-titel">Nur den Kontostand abgleichen</h2>
-    <p class="leise-text">Ohne neue Datei: Trag ein, was die Bank-App gerade anzeigt. ${m.abgleichText ? `Zuletzt: ${m.abgleichText}.` : ''}</p>
+    <h2 class="karten-titel">${vonHand ? 'Nur den Kontostand übernehmen' : 'Nur den Kontostand abgleichen'}</h2>
+    <p class="leise-text">Ohne neue Datei: Trag ein, was die Bank-App gerade anzeigt. ${vonHand ? 'Die App übernimmt diesen Stand.' : m.abgleichText ? `Zuletzt: ${m.abgleichText}.` : ''}</p>
     <form class="kontostand-zeile" onSubmit=${speichern}>
       <input class="eingabe" inputmode="decimal" placeholder="z. B. 412,35" value=${text} onInput=${(e) => setText(e.target.value)} aria-label="Kontostand laut Bank-App" aria-invalid=${falsch} />
-      <button class="btn" type="submit" disabled=${wert === null || laeuft}>${laeuft ? 'Prüfe …' : 'Abgleichen'}</button>
+      <button class="btn" type="submit" disabled=${wert === null || laeuft}>${laeuft ? 'Prüfe …' : vonHand ? 'Übernehmen' : 'Abgleichen'}</button>
     </form>
     ${abweichend ? html`<button class="text-knopf" disabled=${wert === null || laeuft} onClick=${(e) => speichern(e, true)}>Fehlende Buchung nicht zu finden? Diesen Stand übernehmen<${Icon} name="chevron" size=${16} /></button>` : null}
     ${falsch ? html`<p class="feld-fehler" role="alert">Bitte eine Zahl eingeben, z. B. 412,35 oder -20,00.</p>` : null}
