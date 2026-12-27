@@ -20,7 +20,7 @@
  * und auf „Ausführen“ klicken. Dann ist für 15 Minuten eine Verbindung möglich.
  */
 
-var FZ_VERSION = '1.6.0';
+var FZ_VERSION = '1.7.0';
 var FZ_TABELLE_ID = ''; // leer lassen, wenn das Skript an der Tabelle hängt; sonst die ID aus der Tabellen-Adresse
 
 var FZ_BLATT = {
@@ -473,7 +473,7 @@ function tageZwischen_(a, b) {
  */
 function konto_(ss) {
   var sh = blatt_(ss, FZ_BLATT.einstellungen);
-  var z = sh.getRange(13, 1, 4, 3).getValues();
+  var z = sh.getRange(13, 1, 5, 3).getValues();
   var hat = function (i) { return String(z[i][0] || '').trim() !== ''; };
   var art = hat(1) ? String(z[1][1] || '').trim().toLowerCase() : 'privat';
   var vorabKat = hat(3) ? String(z[3][1] || '').trim() : '';
@@ -482,7 +482,9 @@ function konto_(ss) {
     name: hat(0) ? String(z[0][1] || '').trim().slice(0, 30) : '',
     art: art === 'haushalt' || art === 'urlaub' ? art : 'privat',
     startEinnahme: hat(2) ? String(z[2][1] || '').trim() : FZ_START_EINNAHME,
-    vorab: vorabKat ? { kat: vorabKat, ab: Math.max(2, Math.min(28, vorabAb)) } : null
+    vorab: vorabKat ? { kat: vorabKat, ab: Math.max(2, Math.min(28, vorabAb)) } : null,
+    // Neues Konto: Bis zum ersten Kontoauszug gilt der genannte Kontostand (Urlaubskonto oder B17 = ja)
+    uebernimmt: art === 'urlaub' || String(z[4][1] || '').trim().toLowerCase() === 'ja'
   };
 }
 
@@ -716,7 +718,7 @@ function standSummen_(ss, tz) {
 }
 
 /**
- * Urlaubskonto: Solange kein Kontoauszug eingelesen war, gilt der genannte Kontostand, der Startkontostand wird danach
+ * Neue Konten (siehe konto_, uebernimmt): Solange kein Kontoauszug eingelesen war, gilt der genannte Kontostand, der Startkontostand wird danach
  * gerechnet. Ohne Angabe bleibt beim ersten Kontoauszug der bisherige Stand. Danach wird nur noch verglichen.
  */
 function standUebernehmen_(ss, tz, vorher, startVorher, genannt) {
@@ -739,7 +741,7 @@ function importieren_(q) {
 
   var genannt = q.kontostand === null || q.kontostand === undefined || q.kontostand === '' ? null : Number(q.kontostand);
   if (genannt !== null && (!isFinite(genannt) || Math.abs(genannt) > 10000000)) wirf_('eingabe', 'Der Kontostand ist keine gültige Zahl.');
-  var standVorher = kontoAng.art === 'urlaub' ? standSummen_(ss, tz) : null;
+  var standVorher = kontoAng.uebernimmt ? standSummen_(ss, tz) : null;
   var startVorher = standVorher ? zahl_(blatt_(ss, FZ_BLATT.einstellungen).getRange(4, 2).getValue()) || 0 : 0;
 
   var sh = blatt_(ss, FZ_BLATT.buchungen);

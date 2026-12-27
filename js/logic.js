@@ -309,7 +309,7 @@ export function modell(d, { heute, ausstehend = [] } = {}) {
   const S = einst.stichtag || 23;
   // Konto: Name, Art (privat, haushalt oder urlaub) und die Einnahme, mit der ein neuer Monat beginnt
   const kontoRoh = einst.konto || {};
-  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoArt(kontoRoh.art), ...(kontoRoh.lokal === true ? { lokal: true, sicherung: kontoRoh.sicherung || '' } : {}) };
+  const konto = { name: typeof kontoRoh.name === 'string' ? kontoRoh.name : '', art: kontoArt(kontoRoh.art), ...(kontoRoh.uebernimmt === true || kontoRoh.art === 'urlaub' ? { uebernimmt: true } : {}), ...(kontoRoh.lokal === true ? { lokal: true, sicherung: kontoRoh.sicherung || '' } : {}) };
   const hatUrlaub = konto.art === 'privat'; // eigene Urlaubskasse als Teil des Plans
   const istUrlaub = konto.art === 'urlaub'; // das ganze Konto ist die Urlaubskasse
   const startKat = typeof kontoRoh.startEinnahme === 'string' ? kontoRoh.startEinnahme : START_EINNAHME;
@@ -635,7 +635,7 @@ export function hinweiseBauen({ d, heute, kategorien, frei, offene, buchungen, p
   const letzteBank = (buchungen.find((b) => b.quelle === 'Bank') || {}).datum || '';
   const kontoAng = (d.einstellungen && d.einstellungen.konto) || {};
   // Von Hand gepflegt (ohne Kontoauszug): nichts zu vergleichen, eigene Einträge warten auch nicht auf die Bank
-  const vonHand = !letzteBank && (kontoAng.lokal || kontoAng.art === 'urlaub');
+  const vonHand = !letzteBank && (kontoAng.lokal || kontoAng.uebernimmt || kontoAng.art === 'urlaub');
   // Kamen nach dem letzten Abgleich Buchungen dazu, ist eine Differenz normal: dann fehlt nur der neue Kontostand
   if (vonHand) { /* nichts */ } else if (abgleich && !abgleich.startsWith('stimmt') && abgleichAm && letzteBank > abgleichAm) {
     out.push({ ton: 'info', text: `Seit dem letzten Abgleich am ${datumKurz(abgleichAm)} kamen Buchungen dazu. Trag den Kontostand aus der Bank-App ein.`, ziel: 'import' });

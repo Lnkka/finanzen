@@ -48,6 +48,11 @@ Die Server- und Browser-Tests (`tests/dev-server.mjs`, `tests/e2e.mjs`) brauchen
 - `apps-script/` – Server in der Google-Tabelle
 - `vendor/` – Preact/htm und QR-Code-Erzeugung (Lizenzen in `vendor/LIZENZEN.txt`)
 
+## Weiteres Konto mit eigener Tabelle
+
+Vorlage der Tabelle in das eigene Google-Konto kopieren, `apps-script/Code.gs` einfügen und wie oben bereitstellen.
+Steht in `Einstellungen!B17` „ja“, übernimmt die App den genannten Kontostand, bis der erste Kontoauszug eingelesen ist.
+
 ## Eigene Kopie der App
 
 Jeder kann eine eigene Kopie (Fork) führen und umbauen. Die Daten bleiben gemeinsam, denn sie liegen in den Google-Tabellen.

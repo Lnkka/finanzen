@@ -13,7 +13,7 @@ function KontostandFeld({ m, vorgabe = null }) {
   const wert = text.trim() ? zahlAusEingabe(text) : null;
   const falsch = text.trim() !== '' && wert === null;
   // Konto nur auf diesem Gerät: Eine Differenz lässt sich übernehmen, wenn man die fehlende Buchung nicht findet
-  const vonHand = m.istUrlaub && !m.letzteBank; // der genannte Stand wird übernommen, nicht verglichen
+  const vonHand = m.konto.uebernimmt && !m.letzteBank; // der genannte Stand wird übernommen, nicht verglichen
   const abweichend = m.konto.lokal && !!m.abgleichText && !m.abgleichText.startsWith('stimmt');
   const speichern = async (e, uebernehmen = false) => {
     e.preventDefault();
