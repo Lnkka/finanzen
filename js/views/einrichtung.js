@@ -1,7 +1,8 @@
 // Erster Start: mit der eigenen Tabelle verbinden oder die Demo ausprobieren.
 import { html, useState } from '../lib.js';
-import { verbinden, demoStarten, schliesse, toast } from '../store.js';
+import { verbinden, verbindungUebernehmen, demoStarten, schliesse, toast } from '../store.js';
 import { adresseGueltig, NetzFehler, ServerFehler } from '../api.js';
+import { verbindungslinkLesen } from '../logic.js';
 import { Icon } from '../ui.js';
 import { Logo } from './teile.js';
 import { KontoNeu } from './eigenes.js';
@@ -16,6 +17,16 @@ export function VerbindenFormular({ weiteres = false }) {
   const los = async (e) => {
     if (e) e.preventDefault();
     const u = url.trim();
+    if (u.includes('#verbinden=')) {
+      // Link von einem verbundenen Gerät, auch aus einer anderen Kopie der App
+      const v = verbindungslinkLesen(u);
+      if (!v) { setFehler('Der Verbindungslink ist unvollständig. Kopier ihn auf dem anderen Gerät noch einmal.'); return; }
+      const r = verbindungUebernehmen(v);
+      if (!r) { setFehler('Einen Moment, es wird noch gespeichert. Bitte gleich noch einmal versuchen.'); return; }
+      if (weiteres) schliesse();
+      toast({ text: r === 'bekannt' ? 'Dieses Konto ist hier schon verbunden.' : r === 'erstes' ? 'Konto verbunden. Willkommen!' : 'Konto verbunden. Du wechselst oben über die Reiter.', dauer: 5000 });
+      return;
+    }
     if (!adresseGueltig(u)) {
       setFehler('Das ist keine Web-App-Adresse. Sie beginnt mit https://script.google.com/macros/s/ und endet auf /exec.');
       return;
@@ -51,7 +62,7 @@ export function VerbindenFormular({ weiteres = false }) {
       <li>Die <b>Web-App-URL</b> kopieren (endet auf /exec) und unten einfügen.</li>
     </ol>` : null}
     <label class="feld">
-      <span>Web-App-Adresse</span>
+      <span>Web-App-Adresse oder Verbindungslink</span>
       <input class="eingabe" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"
         value=${url} onInput=${(e) => { setUrl(e.target.value); setFehler(''); }} aria-invalid=${!!fehler} aria-describedby=${fehler ? 'einrichtung-fehler' : undefined} />
     </label>
@@ -60,8 +71,8 @@ export function VerbindenFormular({ weiteres = false }) {
       ${laeuft ? html`<span class="lader" aria-hidden="true"></span>Verbinde …` : html`<${Icon} name="link" size=${20} />Verbinden`}
     </button>
     <p class="hinweis-klein"><${Icon} name="qr" size=${16} />${weiteres
-      ? html`<span>Ist das Konto schon auf einem anderen Gerät verbunden? Dort <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code mit diesem Gerät scannen.</span>`
-      : html`<span>Zweites Gerät? Am verbundenen Gerät <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code scannen.</span>`}</p>
+      ? html`<span>Ist das Konto schon auf einem anderen Gerät verbunden? Dort <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code mit diesem Gerät scannen. Oder dort <b>Link kopieren</b> und ihn hier einfügen.</span>`
+      : html`<span>Zweites Gerät? Am verbundenen Gerät <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code scannen. Oder dort <b>Link kopieren</b> und ihn hier einfügen.</span>`}</p>
   </form>`;
 }
 

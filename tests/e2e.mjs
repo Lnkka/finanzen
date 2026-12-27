@@ -571,7 +571,16 @@ test('Neue Version: Hinweis erscheint und „Neu laden“ aktiviert sie', async 
 });
 
 test('App kommt nach vorn: frische Zahlen sofort, auch wenn ein alter Abruf hängt', async () => {
+  // Ein Update aus den Tests davor erst übernehmen, sonst lädt die Seite mittendrin neu
   await page.goto(BASIS + '#start');
+  await page.waitForSelector('.held');
+  const swLage = () => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update().catch(() => {}); return r.waiting ? 'wartet' : r.installing ? 'laedt' : 'ruhig'; }).catch(() => 'laedt');
+  await bis(async () => {
+    const lage = await swLage();
+    if (lage === 'wartet') await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))).catch(() => {});
+    if (lage !== 'ruhig') { await page.waitForTimeout(700); return false; }
+    return true;
+  }, 20000);
   await page.waitForSelector('.held');
   const stand = () => page.evaluate(() => JSON.parse(localStorage.getItem('fz.daten')).stand);
   const nachVorn = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -803,7 +812,17 @@ test('Gemeinsames Urlaubskonto: zwei Geräte, eine Kasse, sonst nichts sichtbar'
   await p1.click('.blatt .typ-knopf:has-text("Ausgabe")');
   await p1.click('.blatt-fuss .btn');
   await p1.waitForSelector('.kat-zeile-name:has-text("Mietwagen")');
-  await k1.close(); await k2.close();
+  // Eigene Kopie der App unter anderer Adresse: Link einfügen statt QR-Code scannen
+  const [k3, p3] = await geraet('Urlaub 3');
+  await p3.goto(BASIS);
+  await p3.fill('input[type=url]', 'https://jemand.example/app/#verbinden=kaputt');
+  await p3.click('button[type=submit]');
+  await p3.waitForSelector('#einrichtung-fehler:has-text("unvollständig")');
+  await p3.fill('input[type=url]', 'https://jemand.example/app/#verbinden=' + link.split('#verbinden=')[1]);
+  await p3.click('button[type=submit]');
+  await p3.waitForSelector('.held-knoepfe');
+  await bis(async () => /470|469/.test(await stand(p3)));
+  await k1.close(); await k2.close(); await k3.close();
 });
 
 test('Installierbar (Manifest und Offline-Speicher)', async () => {

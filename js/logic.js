@@ -739,3 +739,14 @@ export function zahlAusEingabe(text) {
 export function neueId(jetzt = Date.now(), zufall = Math.random) {
   return 'H-' + jetzt + '-' + Math.floor(zufall() * 1e8).toString(36).padStart(5, '0');
 }
+
+/** Verbindungslink („Gerät verbinden“) lesen, egal zu welcher Kopie der App er gehört. Gibt { u, k } oder null. */
+export function verbindungslinkLesen(text) {
+  const i = String(text || '').indexOf('#verbinden=');
+  if (i < 0) return null;
+  try {
+    const roh = String(text).slice(i + '#verbinden='.length).trim().replace(/-/g, '+').replace(/_/g, '/');
+    const v = JSON.parse(decodeURIComponent(escape(atob(roh))));
+    return v && typeof v.u === 'string' && /^(https:\/\/script\.google\.com\/|http:\/\/localhost:)/.test(v.u) && typeof v.k === 'string' && v.k ? { u: v.u, k: v.k } : null;
+  } catch (e) { return null; }
+}

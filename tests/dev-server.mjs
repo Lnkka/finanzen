@@ -29,11 +29,14 @@ http.createServer((req, res) => {
 
 // ---- Nachgebauter Google-Server
 const ID = process.env.FZ_TABELLE_ID || 'TEST'; // beliebig: Code.gs nimmt ohne eingetragene ID die verbundene Tabelle
-const FIX = JSON.parse(fs.readFileSync(path.join(wurzel, 'tests/fixtures/tabelle.json')));
+const FIXDATEI = path.join(wurzel, 'tests/fixtures/tabelle.json');
+const FIX = fs.existsSync(FIXDATEI) ? JSON.parse(fs.readFileSync(FIXDATEI)) : null;
+if (!FIX) console.log('Ohne tests/fixtures/tabelle.json läuft nur die App. Zum Ausprobieren: Demo oder eigenes Konto.');
 const heute = () => formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
 
 /** Ein nachgebauter Google-Server auf einem Port. anpassen(fix) darf die Tabelle vor dem Start verändern (z. B. zweites Konto). */
 function apiStarten(API, anpassen) {
+  if (!FIX) return;
 let tab, srv;
 function neuAufsetzen() {
   const fix = JSON.parse(JSON.stringify(FIX));

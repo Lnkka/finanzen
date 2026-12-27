@@ -532,3 +532,14 @@ test('Budget im Monat und jetzt: vorweg ab gehen feste Kosten, Rücklagen und Ur
   const u = monatsBudget({ kategorien: [{ kategorie: 'Shopping', typ: 'Wunsch', plan_budget: 80, ist: 300 }], eingabe, einnahmenErw: 200 });
   assert.deepEqual([u.jetzt, u.anteil], [-100, 1]);
 });
+
+test('Verbindungslink aus einer anderen Kopie der App', async () => {
+  const { verbindungslinkLesen: l } = await import('../js/logic.js');
+  const mach = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const v = { u: 'https://script.google.com/macros/s/ABC/exec', k: 'geheim-ü' };
+  assert.deepEqual(l(' https://jemand.example/x/#verbinden=' + mach(v) + ' '), v);
+  assert.equal(l('https://script.google.com/macros/s/ABC/exec'), null);
+  assert.equal(l('https://x.example/#verbinden=kaputt'), null);
+  assert.equal(l('https://x.example/#verbinden=' + mach({ u: 'https://fremd.example/', k: 'a' })), null);
+  assert.equal(l('https://x.example/#verbinden=' + mach({ u: v.u })), null);
+});

@@ -35,7 +35,7 @@ Die App meldet sich auf den Geräten mit „Eine neue Version ist da“.
 ## Tests
 
 ```bash
-node --test tests/logic.test.mjs tests/import.test.mjs
+node --test tests/*.test.mjs
 ```
 
 Die Server- und Browser-Tests (`tests/dev-server.mjs`, `tests/e2e.mjs`) brauchen eine Kopie der Tabelle als
@@ -47,6 +47,12 @@ Die Server- und Browser-Tests (`tests/dev-server.mjs`, `tests/e2e.mjs`) brauchen
 - `sw.js`, `manifest.webmanifest`, `icons/` – Offline-Betrieb und Installation
 - `apps-script/` – Server in der Google-Tabelle
 - `vendor/` – Preact/htm und QR-Code-Erzeugung (Lizenzen in `vendor/LIZENZEN.txt`)
+
+## Eigene Kopie der App
+
+Jeder kann eine eigene Kopie (Fork) führen und umbauen. Die Daten bleiben gemeinsam, denn sie liegen in den Google-Tabellen.
+Unter *Settings → Pages* den Zweig `main` und den Ordner `/ (root)` wählen. Gemeinsame Konten verbindet man in der eigenen Kopie
+über *Mehr → Gerät verbinden → Link kopieren* (in der anderen App) und Einfügen. Regeln dazu stehen in `CLAUDE.md`.
 
 ## Eigenes Konto ohne Google-Tabelle
 
