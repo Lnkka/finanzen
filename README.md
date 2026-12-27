@@ -59,7 +59,7 @@ Jeder kann eine eigene Kopie (Fork) führen und umbauen. Die Daten bleiben gemei
 Unter *Settings → Pages* den Zweig `main` und den Ordner `/ (root)` wählen. Gemeinsame Konten verbindet man in der eigenen Kopie
 über *Mehr → Gerät verbinden → Link kopieren* (in der anderen App) und Einfügen. Regeln dazu stehen in `CLAUDE.md`.
 
-## Eigenes Konto ohne Google-Tabelle
+## Konten nur auf einem Gerät
 
-In der App über das **+** neben den Reitern (oder Mehr → Eigenes Konto anlegen). Das Konto liegt nur im Browser-Speicher
-dieses Geräts (`js/lokal.js` rechnet statt der Tabelle). Sichern und Umziehen geht als Datei unter Mehr → Sichern und umziehen.
+Werden nicht mehr angelegt, weil sie sich nicht abgleichen. Bestehende laufen weiter (`js/lokal.js` rechnet statt der Tabelle).
+Sichern unter *Mehr → Sichern und umziehen*, wieder einlesen unter *Mehr → Weiteres Konto verbinden → Sicherung einlesen*.

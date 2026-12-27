@@ -4,7 +4,7 @@ import { anfrage, lies, schreib, loesche, SCHLUESSEL, kontoKey, NetzFehler, Serv
 import { kontoArt, heuteIso, neueId, spielstand, eur, antwortVeraltet } from './logic.js';
 import { konfetti, vibriere } from './ui.js';
 import { demoZuruecksetzen } from './demo.js';
-import { lokalAnlegen, lokalDaten, lokalLoeschen, lokalUid, lokalSicherung, lokalEinspielen, sicherungLesen } from './lokal.js';
+import { lokalDaten, lokalLoeschen, lokalUid, lokalSicherung, lokalEinspielen, sicherungLesen } from './lokal.js';
 import { plan, dateiText, kontoFuerDatei } from './import.js';
 
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
@@ -480,14 +480,6 @@ function lokalZeigen(id, neu) {
 const freieId = () => (zustand.konten.length ? neueKontoId() : '');
 function nichtMittendrin() {
   if (schreibtGerade()) throw new ServerFehler('beschaeftigt', 'Einen Moment, es wird noch gespeichert. Bitte gleich noch einmal versuchen.');
-}
-
-/** Legt ein eigenes Konto an, das nur auf diesem Gerät liegt. */
-export function lokalesKontoAnlegen(angaben) {
-  nichtMittendrin();
-  const id = freieId();
-  lokalAnlegen(id, angaben, neueUid());
-  lokalZeigen(id, true);
 }
 
 /** Liest eine Sicherungsdatei. Gibt { stand, vorhanden } zurück; vorhanden = dasselbe Konto gibt es hier schon. */

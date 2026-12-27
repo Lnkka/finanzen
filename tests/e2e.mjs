@@ -620,7 +620,7 @@ test('Neue Version beim Öffnen: wird von selbst übernommen, aber nie mitten in
   await steuer('swZusatz=');
 });
 
-test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen, wieder einlesen', async () => {
+test('Früher angelegtes Konto nur auf diesem Gerät: läuft weiter, sichern, löschen, wieder einlesen', async () => {
   const k = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, acceptDownloads: true });
   const p = await k.newPage();
   beobachte(p, 'Eigenes');
@@ -633,23 +633,18 @@ test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen
   await p.waitForSelector('.held');
   await feiernWeg(p);
   if (FOTOS) await p.screenshot({ path: path.join(FOTOS, 'eigenes-0.png') });
-  await p.click('.konto-dazu button');
-  await p.waitForSelector('#konto-neu');
-  await p.click('#konto-neu button[type=submit]');
-  assert.match(await p.textContent('#konto-neu .feld-fehler'), /Kontostand/);
-  const feld = (t) => p.locator(`#konto-neu label.feld:has-text("${t}") input`);
-  await feld('Name').fill('Meins');
-  await feld('Kontostand jetzt').fill('812,40');
-  await feld('Einkommen').fill('1600');
-  if (FOTOS) await p.screenshot({ path: path.join(FOTOS, 'eigenes-1.png') });
-  await p.click('#konto-neu button[type=submit]');
-  await feld('Wohnen & Haushalt').fill('500');
-  await feld('Lebensmittel').fill('250');
-  await feld('In die Urlaubskasse').fill('100');
-  assert.match(await p.textContent('#konto-neu .wirkung'), /750/);
-  if (FOTOS) await p.locator('.blatt').screenshot({ path: path.join(FOTOS, 'eigenes-2.png') });
-  await p.click('#konto-neu button[type=submit]');
-  await p.waitForSelector('.feier');
+  // Neue Konten nur auf diesem Gerät gibt es nicht mehr, ein früher angelegtes kommt über seine Sicherung
+  assert.equal(await p.locator('text=Eigenes Konto').count(), 0);
+  const alt = await p.evaluate(async () => {
+    const L = await import('./js/lokal.js');
+    L.lokalAnlegen('alt', { name: 'Meins', kontostand: 812.4, einkommen: 1600, beginn: 1, sparen: 100, budgets: { 'Wohnen & Haushalt': 500, Lebensmittel: 250 } }, 'uid-test');
+    const t = L.lokalSicherung('alt'); L.lokalLoeschen('alt'); return t;
+  });
+  await p.evaluate(() => { location.hash = 'mehr'; });
+  await p.click('text=Weiteres Konto verbinden');
+  await p.click('.blatt button:has-text("Sicherung einlesen")');
+  await p.setInputFiles('.blatt input[type=file]', { name: 'alt.json', mimeType: 'application/json', buffer: Buffer.from(alt) });
+  await p.waitForSelector('.konto-knopf.an:has-text("Meins")');
   await feiernWeg(p);
   await p.waitForSelector('.konto-knopf.an:has-text("Meins")');
   // Ab jetzt darf aus diesem Konto nichts ins Netz gehen
@@ -668,6 +663,11 @@ test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen
   for (const r of ['budget', 'ziele', 'buchungen', 'verlauf', 'import', 'mehr']) { await p.evaluate((x) => { location.hash = x; }, r); await p.waitForTimeout(250); assert.ok(await p.locator('.seite').count(), r); if (FOTOS) await p.screenshot({ path: path.join(FOTOS, `eigenes-${r}.png`), fullPage: true }); }
   assert.equal(await p.locator('.menue-eintrag:has-text("Gerät verbinden")').count(), 0, 'kein QR-Code für dieses Konto');
   assert.equal(await p.locator('.konto-plus').count(), 1);
+  await p.click('.konto-plus');
+  await p.waitForSelector('.blatt input[type=url]');
+  if (FOTOS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(FOTOS, 'plus.png') }); }
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.blatt', { state: 'detached' });
   // Sichern
   await p.click('.menue-eintrag:has-text("Sichern und umziehen")');
   if (FOTOS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(FOTOS, 'eigenes-sicherung.png') }); }
@@ -713,8 +713,8 @@ test('Eigenes Konto in der App anlegen: nur auf diesem Gerät, sichern, löschen
   const q = await k2.newPage();
   beobachte(q, 'Umzug');
   await q.goto(BASIS);
-  await q.click('button:has-text("Eigenes Konto anlegen")');
-  await q.click('button:has-text("Ich habe schon eine Sicherung")');
+  if (FOTOS) await q.screenshot({ path: path.join(FOTOS, 'start-neu.png'), fullPage: true });
+  await q.click('button:has-text("Sicherung einlesen")');
   await q.setInputFiles('input[type=file]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
   assert.match(await q.textContent('.feld-fehler'), /keine Sicherung/);
   await q.setInputFiles('input[type=file]', { name: 's.json', mimeType: 'application/json', buffer: fs.readFileSync(datei) });

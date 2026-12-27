@@ -51,7 +51,6 @@ export function Mehr({ m }) {
         <ul>
           ${lokal ? html`<${Eintrag} icon="settings" titel="Konto einstellen" text="Name, Monatsbeginn, Sparbetrag" onClick=${() => oeffne('kontoEinstellen')} />
           <${Eintrag} icon="install" titel="Sichern und umziehen" text=${m.konto.sicherung ? `Letzte Sicherung: ${datum(m.konto.sicherung)}` : 'Noch keine Sicherung'} onClick=${() => oeffne('sicherung')} />` : null}
-          ${!demo ? html`<${Eintrag} icon="wallet" titel="Eigenes Konto anlegen" text="Nur auf diesem Gerät, für niemanden sonst sichtbar" onClick=${() => oeffne('kontoNeu')} />` : null}
           ${!demo && !lokal ? html`<${Eintrag} icon="qr" titel="Gerät verbinden" text=${m.istUrlaub ? "QR-Code für das andere Handy, zeigt nur dieses Konto" : "Handy oder PC per QR-Code dazunehmen"} onClick=${() => oeffne('geraet')} />` : null}
           ${!demo ? html`<${Eintrag} icon="plus" titel="Weiteres Konto verbinden" text="Zum Beispiel das Haushaltskonto, als eigener Reiter" onClick=${() => oeffne('konto')} />` : null}
           ${!installiert ? html`<${Eintrag} icon="install" titel="Als App installieren" text="Eigenes Symbol, startet ohne Browserleiste" onClick=${() => oeffne('installieren')} />` : null}

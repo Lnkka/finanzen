@@ -869,7 +869,6 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .konto-leiste { display: flex; align-items: center; gap: 8px; max-width: 1180px; margin: 0 auto 14px; }
 .konto-plus { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; border: 1px dashed var(--linie); background: var(--karte-2); color: var(--brand-text); }
 .konto-plus:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.konto-dazu { display: flex; justify-content: flex-end; max-width: 1180px; margin: -6px auto 2px; }
 .konto-knopf > span { overflow: hidden; text-overflow: ellipsis; }
 .konto-knopf .ic { flex: none; }
 .konto-reiter { flex: 1; min-width: 0; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--karte-2); border: 1px solid var(--linie); }
@@ -881,7 +880,6 @@ button.rechnung-zeile:hover, button.rechnung-zeile:focus-visible { color: var(--
 .konto-formular .leise-text { margin: 0; }
 .konto-formular .abschnitt-titel { margin: 6px 0 -4px; }
 .konto-formular > .text-knopf { justify-self: start; }
-.betrag-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; }
 .datei-knopf { cursor: pointer; position: relative; }
 .datei-knopf:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 

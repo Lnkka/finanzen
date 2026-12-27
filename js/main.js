@@ -15,7 +15,7 @@ import { EintragBlatt, BuchungBlatt, KategorieBlatt, ZuordnenBlatt, ZielBlatt, K
 import { KategorienBlatt, KatNeuBlatt, KatAendernBlatt } from './views/kategorien.js';
 import { Import } from './views/importieren.js';
 import { Einrichtung, VerbindenFormular } from './views/einrichtung.js';
-import { KontoNeu, SicherungBlatt, KontoEinstellenBlatt } from './views/eigenes.js';
+import { SicherungBlatt, KontoEinstellenBlatt } from './views/eigenes.js';
 import { Feier } from './views/feier.js';
 
 const ROUTEN = ['start', 'budget', 'ziele', 'mehr', 'buchungen', 'verlauf', 'import'];
@@ -63,14 +63,11 @@ function SyncStatus() {
     <${Icon} name=${icon} size=${16} /><span>${text}</span></button>`;
 }
 
-/** Reiter zum Wechseln zwischen den Konten, mit + für ein eigenes Konto. Bei nur einem Konto steht dort nur der Knopf zum Anlegen. */
+/** Reiter zum Wechseln zwischen den Konten, mit + für ein weiteres. Bei nur einem Konto unsichtbar. */
 function KontoReiter() {
   const z = zustand;
   if (z.verbindung && z.verbindung.demo) return null;
-  if (z.konten.length < 2) {
-    // Nur auf der Startseite, damit es sonst nicht stört
-    return z.route === 'start' && z.daten ? html`<div class="konto-dazu"><button class="text-knopf" onClick=${() => oeffne('kontoNeu')}><${Icon} name="plus" size=${16} />Eigenes Konto</button></div>` : null;
-  }
+  if (z.konten.length < 2) return null;
   const taste = (e, i) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!d) return;
@@ -83,7 +80,7 @@ function KontoReiter() {
       class=${'konto-knopf' + (k.id === z.konto ? ' an' : '')} onClick=${() => kontoWechseln(k.id)} onKeyDown=${(e) => taste(e, i)}>
       <${Icon} name=${k.art === 'haushalt' ? 'home' : k.art === 'urlaub' ? 'suitcase' : 'wallet'} size=${16} /><span>${kontoName(k, i)}</span></button>`)}
   </div>
-  ${z.daten ? html`<button class="konto-plus" onClick=${() => oeffne('kontoNeu')} aria-label="Eigenes Konto anlegen" title="Eigenes Konto anlegen"><${Icon} name="plus" size=${20} /></button>` : null}</div>`;
+  ${z.daten ? html`<button class="konto-plus" onClick=${() => oeffne('konto')} aria-label="Weiteres Konto verbinden" title="Weiteres Konto verbinden"><${Icon} name="plus" size=${20} /></button>` : null}</div>`;
 }
 
 function Toast({ t }) {
@@ -140,7 +137,6 @@ function Overlay({ o, m }) {
     case 'kaufcheck': return blatt('Kauf-Check', html`<${KaufCheckBlatt} m=${m} />`);
     case 'geraet': return blatt('Gerät verbinden', html`<${GeraetBlatt} />`);
     case 'konto': return blatt('Weiteres Konto verbinden', html`<${VerbindenFormular} weiteres=${true} />`);
-    case 'kontoNeu': return blatt('Eigenes Konto anlegen', html`<${KontoNeu} />`);
     case 'kontoEinstellen': return blatt('Konto einstellen', html`<${KontoEinstellenBlatt} m=${m} />`);
     case 'sicherung': return blatt('Sichern und umziehen', html`<${SicherungBlatt} m=${m} />`);
     case 'installieren': return blatt('Als App installieren', html`<${InstallierenBlatt} />`);

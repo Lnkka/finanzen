@@ -5,7 +5,7 @@ import { adresseGueltig, NetzFehler, ServerFehler } from '../api.js';
 import { verbindungslinkLesen } from '../logic.js';
 import { Icon } from '../ui.js';
 import { Logo } from './teile.js';
-import { KontoNeu } from './eigenes.js';
+import { SicherungEinlesen } from './eigenes.js';
 
 /** Formular „Web-App-Adresse einfügen“. weiteres = es gibt schon ein Konto, dieses kommt als Reiter dazu. */
 export function VerbindenFormular({ weiteres = false }) {
@@ -13,6 +13,7 @@ export function VerbindenFormular({ weiteres = false }) {
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
   const [anleitung, setAnleitung] = useState(false);
+  const [sicherung, setSicherung] = useState(false);
 
   const los = async (e) => {
     if (e) e.preventDefault();
@@ -73,12 +74,13 @@ export function VerbindenFormular({ weiteres = false }) {
     <p class="hinweis-klein"><${Icon} name="qr" size=${16} />${weiteres
       ? html`<span>Ist das Konto schon auf einem anderen Gerät verbunden? Dort <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code mit diesem Gerät scannen. Oder dort <b>Link kopieren</b> und ihn hier einfügen.</span>`
       : html`<span>Zweites Gerät? Am verbundenen Gerät <b>Mehr → Gerät verbinden</b> öffnen und den QR-Code scannen. Oder dort <b>Link kopieren</b> und ihn hier einfügen.</span>`}</p>
+    <button type="button" class="text-knopf" aria-expanded=${sicherung} onClick=${() => setSicherung(!sicherung)}>
+      Sicherung einlesen<${Icon} name="chevron" size=${16} klasse=${sicherung ? 'gedreht' : ''} /></button>
+    ${sicherung ? html`<${SicherungEinlesen} />` : null}
   </form>`;
 }
 
 export function Einrichtung() {
-  const [eigenes, setEigenes] = useState(false);
-  if (eigenes) return html`<div class="einrichtung"><section class="karte einrichtung-karte"><h2>Eigenes Konto anlegen</h2><${KontoNeu} zurueck=${() => setEigenes(false)} /></section></div>`;
   return html`<div class="einrichtung">
     <div class="einrichtung-held">
       <${Logo} groesse=${64} />
@@ -92,12 +94,6 @@ export function Einrichtung() {
     </ul>
 
     <${VerbindenFormular} />
-
-    <section class="karte einrichtung-karte">
-      <h2>Ohne Google-Tabelle starten</h2>
-      <p class="leise-text">Leg direkt hier ein eigenes Konto an. Es liegt nur auf diesem Gerät.</p>
-      <button class="btn breit" onClick=${() => { setEigenes(true); window.scrollTo({ top: 0 }); }}><${Icon} name="wallet" size=${20} />Eigenes Konto anlegen</button>
-    </section>
 
     <div class="einrichtung-demo">
       <button class="btn leise" onClick=${demoStarten}><${Icon} name="sparkles" size=${18} />Erst mal mit Beispieldaten ausprobieren</button>
